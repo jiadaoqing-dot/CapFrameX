@@ -96,6 +96,13 @@ let fails = 0;
       await h.p.evaluate(() => DB.write(s => { s.items.clear(); s.boxes.clear(); s.photos.clear(); })); await h.p.reload(); await h.p.waitForSelector('[data-act=add]'); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药');
       assert.match(await h.txt('#f-box'), /还没有盒子/); await h.p.selectOption('#f-box', '+'); await h.p.locator('dialog input').last().fill('药箱'); await h.p.locator('dialog').last().locator('button.solid').tap(); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 1));
     }),
+    T('iPhone: home screen tip, backup through the share sheet', async h => {
+      await h.p.addInitScript(() => { navigator.canShare = d => d.files.length === 1; navigator.share = async d => { if (window.NO) throw new DOMException('', 'AbortError'); window.S = [d.files[0].name, d.files[0].type, await d.files[0].text(), navigator.userActivation.isActive]; }; });
+      await h.p.reload(); await h.has('先把猫请到桌面'); await h.shot('iphone'); await h.go('set'); await h.btn('导出备份'); await h.btn('保存备份'); await h.has('备份导出了');
+      const s = await h.p.evaluate(() => S); assert.match(s[0], /^maoshouzhe-.*\.json$/); assert.equal(s[3], true); assert.equal(L.readBackup(s[2]).photos.length, 8);
+      await h.p.evaluate(() => { window.NO = true; }); await h.btn('导出备份'); await h.btn('保存备份'); await h.has('没有保存文件');
+      await h.p.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); await h.go('home'); await h.p.reload(); await h.p.waitForSelector('.bx'); assert.equal(await h.p.locator('#tip-home').count(), 0); await h.go('set'); await h.has('删掉桌面图标');
+    }, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }),
     T('an example with own content survives clearing, a tried one does not', async h => {
       await h.go('item-demo-i3'); await h.p.locator('.lk', { hasText: '示例店甲' }).getByText('改价格').tap(); await h.p.fill('#l-total', '19.9'); await h.btn('记下新价格'); await h.has('降价了'); assert.equal((await h.item('卷纸')).demo, false);
       await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal((await h.item('牛奶')).demo, true);

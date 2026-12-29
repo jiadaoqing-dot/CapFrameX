@@ -13,6 +13,8 @@
   const copy = o => JSON.parse(JSON.stringify(o));
   const native = window.MaoNative;   // only inside the Android app
   const inFrame = window.top !== window;
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const onHome = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   let dl; const downloads = () => dl || (dl = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : null);
 
   /* ---------- small helpers ---------- */
@@ -90,6 +92,7 @@
       return `<button class="bx" data-go="box-${b.id}" aria-label="${esc(b.name)}，${xs.length}件${warn ? `，${warn}件要留意` : ''}">${svg('bb' + b.look, '0 0 400 340')}<span class="in" data-n="${show.length}">${show.map(x => photo(x)).join('') || svg('peek_' + state.set.cat, '95 40 320 265', 'peek')}</span>${svg('bf' + b.look, '0 0 400 340')}<span class="lb"><span class="hand">${esc(b.name)}</span><span class="soft">${xs.length ? xs.length + '件' : '空的，除了猫'}${warn ? ` <b class="tag on">${warn}件留意</b>` : ''}</span></span></button>`;
     }).join('');
     view.innerHTML = `<div class="hero"><div><h1>猫收着</h1><p class="say" aria-live="polite">${esc(lines[lineNo % lines.length])}</p></div><button class="cat" data-act="purr" aria-label="摸摸猫">${svg('big_' + state.set.cat)}</button></div>${rule()}
+      ${iOS && !onHome && !inFrame ? `<div class="tip" id="tip-home"><b>先把猫请到桌面，再开始用</b><p>点 Safari 的分享按钮，选“添加到主屏幕”，以后从桌面图标打开。留在这个网页里记的东西，过一阵可能会被 Safari 清掉，也不会带到桌面版里。</p></div>` : ''}
       ${hasDemo ? `<div class="demo tip"><p>现在放的是示例，随便点着玩。</p><button data-act="clearDemo">清空示例</button></div>` : ''}
       ${parts.length ? `<button class="card note" data-go="remind">${icon('bell')}<span><b>${parts.map(p => `${p[0]}件${p[1]}`).join('，')}</b><span class="soft">点开看看</span></span></button>` : ''}
       ${boxes ? '' : `<div class="empty"><h2>家里还没有盒子</h2><p class="soft">先做一个，比如“浴室”或“厨房”。也可以直接点“收进来”。</p><button class="solid big" data-act="newBox">${icon('plus')}做第一个盒子</button></div>`}<div class="boxes" ${boxes ? '' : 'hidden'}>${boxes}<button class="new" data-act="newBox"><span>${icon('plus')}新盒子</span></button></div>`;
@@ -151,7 +154,7 @@
       ${rule()}<h2 style="margin-bottom:10px">管家</h2><div class="cats">${Object.entries(CATS).map(([k, n]) => `<button data-act="cat" data-v="${k}" aria-pressed="${k === s.cat}">${svg('big_' + k, '-10 -10 532 532')}${n}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">提醒</h2><div class="two"><label>快用完<select id="low">${opts(withCur([3, 7, 14, 30], s.low), s.low)}</select></label><label>快过期<select id="exp">${opts(withCur([3, 7, 14, 30, 60], s.exp), s.exp)}</select></label></div>
       ${native ? `<div class="stack" style="margin-top:12px">${notifyOn() ? `<label>每天几点提醒<select id="hour">${[7, 8, 9, 12, 18, 20, 21].map(n => `<option value="${n}" ${n === native.notifyHour() ? 'selected' : ''}>${n}点左右</option>`).join('')}</select></label><button class="wide" data-act="notifyTest">${icon('bell')}发一条试试</button><button class="wide" data-act="notifyOff">关掉手机通知</button>` : `<button class="wide solid" data-act="notifyOn">${icon('bell')}打开手机通知</button><p class="soft">不打开 app 也能收到提醒，一天最多一条。</p>`}</div>` : ''}
-      ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。'}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
+      ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : onHome ? '东西和照片只存在这台手机里。删掉桌面图标、清除网站数据或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。'}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
       ${state.items.some(x => x.demo) || state.boxes.some(b => b.demo) ? `${rule()}<button class="wide" data-act="clearDemo">${icon('trash')}清空示例</button>` : ''}
       <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。猫也不会说出去。<br>标题字体：小赖字体（SIL OFL 1.1）</p>`;
   }
@@ -379,6 +382,10 @@
       const api = downloads() && await Promise.race([downloads(), new Promise(r => setTimeout(r, 6000, null))]);
       if (!api) { await ask('这个页面不能存文件', '试用链接在你这里不允许保存文件。用正式网址打开的版本可以导出。', [['', '知道了']]); return; }
       try { await api.save({ filename, data: blob }); } catch (e) { console.warn(e); toast('没有保存文件。'); return; }
+    } else if (iOS && navigator.canShare && navigator.canShare({ files: [new File([blob], filename, { type: blob.type })] })) {
+      // A home screen app on iOS cannot download. Sharing needs a fresh tap, hence the question
+      if (!await ask('备份做好了', '点下面的按钮，再选“存储到文件”。', [['y', '保存备份'], ['', '先不存']])) return;
+      try { await navigator.share({ files: [new File([blob], filename, { type: blob.type })] }); } catch (e) { console.warn(e); toast('没有保存文件。'); return; }
     } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
     state.set.backup = L.today(); await saveSet(); render(); toast('备份导出了，记得存到安全的地方。');
   }
