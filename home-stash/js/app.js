@@ -28,12 +28,14 @@
 
   const urls = new Map();
   async function photoUrl(id) {
-    if (!urls.has(id)) urls.set(id, DB.get('photos', id).then(p => p ? URL.createObjectURL(p.blob) : ''));
+    if (!urls.has(id)) urls.set(id, DB.get('photos', id).then(p => p && p.buf ? bytesToData(p) : '', () => ''));
     return urls.get(id);
   }
-  function dropUrl(id) { const u = urls.get(id); if (u) { urls.delete(id); u.then(x => x && URL.revokeObjectURL(x)); } }
-  function fillPhotos(root) { for (const im of $$('img[data-photo]', root)) photoUrl(im.dataset.photo).then(u => { if (u) im.src = u; }); }
-  const photo = (x, c = '') => x.photo ? `<span class="ph ${c}"><img data-photo="${esc(x.photo)}" alt=""></span>` : `<span class="ph no ${c}">${esc(x.name.slice(0, 6))}</span>`;
+  const dropUrl = id => urls.delete(id);
+  function fillPhotos(root) { for (const im of $$('img[data-photo]', root)) photoUrl(im.dataset.photo).then(u => { if (u) im.src = u; else noPhoto(im); }); }
+  function noPhoto(im) { const p = im.closest('.ph'); if (p) { p.classList.add('no'); p.textContent = im.dataset.name; } }
+  document.addEventListener('error', e => { if (e.target.dataset && e.target.dataset.photo) noPhoto(e.target); }, true);
+  const photo = (x, c = '') => x.photo ? `<span class="ph ${c}"><img data-photo="${esc(x.photo)}" data-name="${esc(x.name.slice(0, 6))}" alt=""></span>` : `<span class="ph no ${c}">${esc(x.name.slice(0, 6))}</span>`;
 
   /* ---------- sheets ---------- */
   function sheet(title, html, setup) {
@@ -181,9 +183,10 @@
 
   /* ---------- photos ---------- */
   async function shrink(file) {
+    const open = async src => { const im = new Image(); im.src = src; await im.decode(); return im; };
     const u = URL.createObjectURL(file);
     try {
-      const im = new Image(); im.src = u; await im.decode();
+      const im = await open(u).catch(async () => open(await toData(file)));
       const k = Math.min(1, 1080 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
@@ -191,7 +194,8 @@
     } finally { URL.revokeObjectURL(u); }
   }
   const toData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
-  function toBlob(data) { const [h, b] = data.split(','), s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: h.slice(5, h.indexOf(';')) }); }
+  function dataToPhoto(id, data) { const [h, b] = data.split(','), s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return { id, type: h.slice(5, h.indexOf(';')), buf: a.buffer }; }
+  function bytesToData(p) { const a = new Uint8Array(p.buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return `data:${p.type};base64,${btoa(s)}`; }
 
   /* ---------- item form ---------- */
   const boxPick = v => `<label>放进哪个盒子<select id="f-box">${state.boxes.map(b => `<option value="${b.id}" ${b.id === v ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ 新盒子…</option></select></label>`;
@@ -205,13 +209,12 @@
     return `<div class="pick"><span id="f-prev">${photo({ name: '还没有照片', photo: x.photo })}</span><div class="stack" style="gap:8px"><span class="btn file">${icon('camera')}拍照<input type="file" accept="image/*" capture="environment" data-shot aria-label="拍照"></span><span class="btn file">${icon('image')}从相册选<input type="file" accept="image/*" data-shot aria-label="从相册选"></span><button type="button" class="bare" id="f-nophoto" ${x.photo ? '' : 'hidden'}>去掉照片</button></div></div>`;
   }
   function bindPhoto(d, got, touch) {
-    let url = '';
     $$('[data-shot]', d).forEach(inp => inp.addEventListener('change', async () => {
       const f = inp.files[0]; inp.value = ''; if (!f) return;
-      try { const b = await shrink(f); got.blob = b; got.drop = false; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-nophoto', d).hidden = false; touch(); }
+      try { const url = await toData(await shrink(f)); got.data = url; got.drop = false; $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-nophoto', d).hidden = false; touch(); }
       catch { toast('这张图打不开，换一张试试。'); }
     }));
-    $('#f-nophoto', d).onclick = () => { got.blob = null; got.drop = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); };
+    $('#f-nophoto', d).onclick = () => { got.data = ''; got.drop = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); };
   }
   const blank = o => ({ id: uid(), boxId: '', name: '', photo: '', place: '', spec: '', qty: 1, price: null, buyDate: '', startDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], created: Date.now(), demo: false, ...o });
   const inp = (id, label, v, a = '') => `<label>${label}<input id="${id}" value="${esc(v)}" ${a}></label>`;
@@ -242,8 +245,8 @@
           const n = structuredClone(x), old = x.photo;
           Object.assign(n, { name, qty, price, boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
           if (n.qty > 0 && x.qty === 0) n.rebuy = '';
-          if (got.blob) n.photo = uid(); else if (got.drop) n.photo = '';
-          await DB.write(s => { if (got.blob) s.photos.put({ id: n.photo, blob: got.blob }); if (old && old !== n.photo) s.photos.delete(old); s.items.put(n); });
+          if (got.data) n.photo = uid(); else if (got.drop) n.photo = '';
+          await DB.write(s => { if (got.data) s.photos.put(dataToPhoto(n.photo, got.data)); if (old && old !== n.photo) s.photos.delete(old); s.items.put(n); });
           if (old && old !== n.photo) dropUrl(old);
           const i = state.items.findIndex(y => y.id === n.id); if (i < 0) state.items.push(n); else state.items[i] = n;
           persist(); close(n);
@@ -354,7 +357,7 @@
 
   /* ---------- backup ---------- */
   async function exportAll() {
-    const photos = []; for (const p of await DB.all('photos')) photos.push({ id: p.id, data: await toData(p.blob) });
+    const photos = []; for (const p of await DB.all('photos')) if (p.buf) photos.push({ id: p.id, data: bytesToData(p) });
     const { theme, cat, low, exp } = state.set;
     const blob = new Blob([JSON.stringify({ app: 'home-stash', version: 1, exported: L.today(), settings: { theme, cat, low, exp }, boxes: state.boxes, items: state.items, photos })], { type: 'application/json' });
     const filename = `maoshouzhe-${L.today()}.json`;
@@ -371,7 +374,7 @@
     const how = await ask('导入这个备份？', `里面有${b.boxes.length}个盒子、${b.items.length}件东西、${b.photos.length}张照片${b.exported ? `，${showDate(b.exported)}导出` : ''}。你现在有${mine}件自己的东西。`, [['merge', '合并，两边都留着'], ['replace', '用备份替换现在的全部'], ['', '取消']]);
     if (!how) return;
     if (how === 'replace' && mine && !await ask('现在的东西会被换掉', `你现在的${mine}件东西和照片会删掉，换成备份里的。`, [['y', '替换'], ['', '取消']])) return;
-    const photos = b.photos.map(p => ({ id: p.id, blob: toBlob(p.data) }));
+    const photos = b.photos.map(p => dataToPhoto(p.id, p.data));
     await DB.write(s => {
       if (how === 'replace') { s.boxes.clear(); s.items.clear(); s.photos.clear(); Object.assign(state.set, b.settings); s.meta.put(state.set); }
       b.boxes.forEach(x => s.boxes.put(x)); b.items.forEach(x => s.items.put(x)); photos.forEach(x => s.photos.put(x));
@@ -461,15 +464,26 @@
     state.boxes = boxes.sort((a, b) => a.order - b.order); state.items = items; if (s) state.set = { ...state.set, ...s };
     return !!s;
   }
+  const samplePhotos = () => Object.entries(window.SAMPLES).map(([n, data]) => dataToPhoto('demo-p-' + n, data));
+  // Photos kept as Blobs by the first version: turn them into bytes, and restore the examples' photos
+  async function mend() {
+    if (state.set.photoFormat === 2) return;
+    const good = [], demo = new Map(samplePhotos().map(p => [p.id, p])), photoOf = new Map(window.makeDemo(L).items.map(x => [x.id, x.photo]));
+    for (const id of await DB.keys('photos')) {
+      if (demo.has(id)) continue;
+      try { const p = await DB.get('photos', id); if (p.blob) good.push({ id, type: p.blob.type || 'image/jpeg', buf: await p.blob.arrayBuffer() }); } catch (e) { console.warn('photo lost', e); }
+    }
+    const items = state.items.filter(x => x.demo && photoOf.has(x.id)); items.forEach(x => { x.photo = photoOf.get(x.id); });
+    const used = new Set(state.items.map(x => x.photo)); state.set.photoFormat = 2;
+    await DB.write(s => { good.forEach(p => s.photos.put(p)); demo.forEach(p => used.has(p.id) && s.photos.put(p)); items.forEach(x => s.items.put(x)); s.meta.put(state.set); });
+  }
   async function seed() {
-    const d = window.makeDemo(L), photos = [];
-    for (const n of d.photos) { try { const r = await fetch(`samples/${n}.jpg`); if (r.ok) photos.push({ id: 'demo-p-' + n, blob: await r.blob() }); } catch { /* the example shows its name instead */ } }
-    const has = new Set(photos.map(p => p.id)); d.items.forEach(x => { if (!has.has(x.photo)) x.photo = ''; });
+    const d = window.makeDemo(L), photos = samplePhotos(); state.set.photoFormat = 2;
     await DB.write(s => { d.boxes.forEach(b => s.boxes.put(b)); d.items.forEach(x => s.items.put(x)); photos.forEach(p => s.photos.put(p)); s.meta.put(state.set); });
     await load();
   }
   (async () => {
-    try { await DB.open(); if (!await load()) await seed(); }
+    try { await DB.open(); if (await load()) await mend(); else await seed(); }
     catch (e) { console.error(e); view.innerHTML = `<div class="empty">${svg('peek_b')}<h2>这里存不了东西</h2><p>这个浏览器不让网页保存数据。请关掉无痕模式，或者换成 Chrome 打开。</p></div>`; return; }
     applyLook(); render(); downloads();
     if ('serviceWorker' in navigator && !inFrame && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -21,5 +21,5 @@ window.makeDemo = function (L) {
     mk(7, 2, '洗衣液', 'detergent', { place: '阳台', spec: '3千克', qty: 0, price: 39.9, buyDate: ago(80), rebuy: 'want', log: logs(62, 2) }),
     mk(8, 2, '五号电池', 'battery', { place: '电视柜左边抽屉', spec: '每盒8节', qty: 5, price: 19.9, buyDate: ago(60) })
   ];
-  return { boxes, items, photos: ['shampoo', 'toothpaste', 'tp', 'coffee', 'milk', 'can', 'detergent', 'battery'] };
+  return { boxes, items };
 };

@@ -1,4 +1,5 @@
-// Storage on this device only: IndexedDB with one store per kind, photos as Blobs.
+// Storage on this device only: IndexedDB with one store per kind, photos as bytes ({id, type, buf}).
+// Not as Blobs: WebKit in-app browsers lose Blobs kept in IndexedDB.
 (function () {
   'use strict';
   const STORES = ['boxes', 'items', 'photos', 'meta'];
@@ -16,5 +17,5 @@
     fn(s);
   });
   const ask = (store, f) => new Promise((ok, no) => { const r = f(db.transaction(store).objectStore(store)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-  window.DB = { open, write, all: s => ask(s, o => o.getAll()), get: (s, id) => ask(s, o => o.get(id)) };
+  window.DB = { open, write, all: s => ask(s, o => o.getAll()), keys: s => ask(s, o => o.getAllKeys()), get: (s, id) => ask(s, o => o.get(id)) };
 })();

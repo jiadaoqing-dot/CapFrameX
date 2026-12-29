@@ -37,9 +37,9 @@ let fails = 0;
       await h.btn('编辑'); await h.p.fill('#f-price', 'abc'); await h.btn('保存'); await h.has('价格要填数字');
       await h.p.fill('#f-price', '12.5'); await h.p.fill('#f-place', '抽屉'); await h.p.fill('#f-spec', '100片'); await h.p.fill('#f-buy', '2026-01-02'); await h.p.fill('#f-start', '2026-01-03'); await h.p.fill('#f-exp', '2030-02-03'); await h.tap('[data-step="1"]');
       await h.p.locator('input[aria-label=从相册选]').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: await h.p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const g = c.getContext('2d'); for (let i = 0; i < 4000; i++) { g.fillStyle = `hsl(${i % 360} 70% 50%)`; g.fillRect(Math.random() * 3000, Math.random() * 2000, 90, 90); } return c.toDataURL().split(',')[1]; }).then(s => Buffer.from(s, 'base64')) });
-      await h.p.waitForSelector('#f-prev img[src^=blob]'); await h.btn('保存'); await h.has('¥12.50');
+      await h.p.waitForSelector('#f-prev img[src^=data]'); await h.btn('保存'); await h.has('¥12.50');
       const x = await h.item('<b>创可贴</b>'); assert.deepEqual([x.qty, x.price, x.place, x.spec, x.buyDate, x.startDate, x.expDate], [2, 12.5, '抽屉', '100片', '2026-01-02', '2026-01-03', '2030-02-03']);
-      const ph = await h.p.evaluate(id => DB.get('photos', id).then(async q => { const i = await createImageBitmap(q.blob); return [i.width, i.height, q.blob.type, q.blob.size]; }), x.photo);
+      const ph = await h.p.evaluate(id => DB.get('photos', id).then(async q => { const i = await createImageBitmap(new Blob([q.buf])); return [i.width, i.height, q.type, q.buf.byteLength]; }), x.photo);
       assert.deepEqual(ph.slice(0, 3), [1080, 720, 'image/jpeg']); assert(ph[3] < 5e5, 'size ' + ph[3]);
       await h.p.reload(); await h.p.waitForFunction(() => document.querySelector('.pic img')?.naturalWidth === 1080);
       await h.btn('编辑'); await h.p.fill('#f-name', '改了一半'); await h.btn('关闭'); await h.btn('继续填'); assert.equal(await h.p.inputValue('#f-name'), '改了一半'); await h.btn('关闭'); await h.btn('不要了'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
@@ -77,13 +77,13 @@ let fails = 0;
     T('backup with photos into an empty device, clear examples', async h => {
       await h.go('set'); await h.btn('抹茶绿'); await h.btn('纸箱猫'); await h.shot('matcha-set');
       const [d] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]); const file = await d.path(), j = JSON.parse(fs.readFileSync(file)); assert.equal(j.photos.length, 8); assert.match(d.suggestedFilename(), /^maoshouzhe-\d{4}-\d\d-\d\d\.json$/);
-      const before = await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.blob.size, p.blob.type]))]);
+      const before = await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.buf.byteLength, p.type]))]);
       await h.p.locator('dialog').count(); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了'); await h.shot('cleared'); assert.deepEqual(await h.p.evaluate(async () => [(await DB.all('items')).length, (await DB.all('boxes')).length, (await DB.all('photos')).length]), [0, 0, 0]);
       await h.p.reload(); await h.has('家里还没有盒子'); assert.equal(await h.p.locator('.bx').count(), 0);
       await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '自己的'); await h.btn('收好'); await h.p.fill('#b-name', '我的盒子'); await h.btn('好了'); await h.has('收好了');
       await h.go('set'); await h.btn('浅粉'); await h.p.waitForSelector('[data-v=pink][aria-pressed=true]'); await h.p.setInputFiles('#importFile', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('oops') }); await h.has('导入不了'); await h.btn('知道了');
       await h.p.setInputFiles('#importFile', file); await h.btn('合并'); await h.has('导入好了'); assert.equal(await h.p.evaluate(() => DB.all('items').then(a => a.length)), 9); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'pink');
-      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('用备份替换'); await h.tap('dialog button[data-v=y]'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 8)); await h.p.waitForSelector('html[data-look=matcha]'); assert.deepEqual(await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.blob.size, p.blob.type]))]), before); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'matcha');
+      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('用备份替换'); await h.tap('dialog button[data-v=y]'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 8)); await h.p.waitForSelector('html[data-look=matcha]'); assert.deepEqual(await h.p.evaluate(async () => [await DB.all('items'), await DB.all('boxes'), await Promise.all((await DB.all('photos')).map(async p => [p.id, p.buf.byteLength, p.type]))]), before); assert.equal(await h.p.evaluate(() => document.documentElement.dataset.look), 'matcha');
       await h.p.waitForFunction(() => [...document.querySelectorAll('.bx img')].length > 5 && [...document.querySelectorAll('.bx img')].every(i => i.naturalWidth)); await h.shot('matcha-home');
     }),
     T('edited examples and own items survive clearing', async h => {
@@ -99,6 +99,14 @@ let fails = 0;
     T('animation, all cats', async h => {
       for (const c of 'bacd') { await h.p.evaluate(async c => { const s = await DB.get('meta', 'settings'); s.cat = c; await DB.write(o => o.meta.put(s)); }, c); await h.go('item-demo-i6'); await h.p.reload(); await h.p.getByRole('button', { name: '用完了', exact: true }).tap(); await h.p.waitForTimeout(1250); await h.p.screenshot({ path: out ? `${out}/anim-${c}.png` : undefined }); await h.has(/^还剩\d份/); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); }
     }, { reducedMotion: 'no-preference' }),
+    T('photos of the first version are repaired', async h => {
+      await h.p.evaluate(async () => {
+        const all = await DB.all('photos'), s = await DB.get('meta', 'settings'), x = (await DB.all('items'))[3]; s.photoFormat = 0; const mine = { ...x, id: 'mine', name: '我拍的', demo: false, photo: 'my-photo' };
+        await DB.write(o => { all.forEach(p => o.photos.put({ id: p.id, blob: new Blob(['broken']) })); o.photos.put({ id: 'my-photo', blob: new Blob([all[0].buf], { type: 'image/jpeg' }) }); o.photos.put({ id: 'lost', blob: null }); o.items.put({ ...x, photo: '' }); o.items.put(mine); o.items.put({ ...mine, id: 'mine2', name: '读不出', photo: 'lost' }); o.meta.put(s); });
+      });
+      await h.p.reload(); await h.p.waitForSelector('.bx'); await h.go('box-demo-box1'); await h.p.waitForFunction(() => document.querySelectorAll('.it img').length === 4 && [...document.querySelectorAll('.it img')].every(i => i.naturalWidth));
+      assert.equal(await h.p.evaluate(() => DB.all('photos').then(a => a.filter(p => p.buf).length)), 9); assert.equal(await h.txt('.it .ph.no'), '读不出');
+    }),
     T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
   ]);
   await T('works without a network', async h => {
