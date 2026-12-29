@@ -1,0 +1,96 @@
+const test = require('node:test'), eq = require('node:assert').deepStrictEqual, ok = require('node:assert').ok, throws = require('node:assert').throws;
+const L = require('../js/logic.js');
+const item = o => ({ qty: 1, startDate: '', buyDate: '', expDate: '', manualDate: '', rebuy: '', log: [], links: [], ...o });
+const link = (id, ...h) => ({ id, history: h.map(([total, amount, unit]) => ({ date: '2026-01-01', total, amount, unit })) });
+const pick = (r, ...k) => k.map(x => r[x]);
+
+test('share text: Taobao', () => {
+  const r = L.parseShare('【淘宝】7天无理由退货 https://m.tb.cn/h.7XyZabc?tk=Ab12Cd34 HU926 「云朵软抽纸 110抽*24包 家用整箱」\n点击链接直接打开 或者 淘宝搜索直接打开');
+  eq(pick(r, 'name', 'url', 'platform', 'total', 'amount', 'unit'), ['云朵软抽纸 110抽*24包 家用整箱', 'https://m.tb.cn/h.7XyZabc?tk=Ab12Cd34', '淘宝', null, '110×24', '抽']);
+});
+test('share text: JD with price', () => {
+  const r = L.parseShare('【京东】https://3.cn/2abc-DeF 「薰衣草洗衣液 3kg*2瓶」到手价¥39.9，满300减50元\n点击链接直接打开');
+  eq(pick(r, 'name', 'platform', 'total', 'amount', 'unit'), ['薰衣草洗衣液 3kg*2瓶', '京东', 39.9, '3×2', '千克']);
+});
+test('share text: PDD, name on its own line', () => {
+  const r = L.parseShare('我发现一个好东西，快来看看\n竹纤维卷纸 10卷/提\n拼单价：12.8元\nhttps://mobile.yangkeduo.com/goods.html?goods_id=123&x=1');
+  eq(pick(r, 'name', 'platform', 'total', 'amount', 'unit', 'url'), ['竹纤维卷纸 10卷/提', '拼多多', 12.8, '10', '卷', 'https://mobile.yangkeduo.com/goods.html?goods_id=123&x=1']);
+});
+test('share text: Douyin, link glued to Chinese, token is no price', () => {
+  const r = L.parseShare('【抖音商城】https://v.douyin.com/iAbC12/ 深烘咖啡豆454g\n长按复制此条消息，打开抖音搜索，查看商品详情 ￥aB3dEf9hIj￥');
+  eq(pick(r, 'name', 'platform', 'total', 'amount', 'unit', 'url'), ['深烘咖啡豆454g', '抖音', null, '454', '克', 'https://v.douyin.com/iAbC12/']);
+});
+test('share text: discounts are no prices; junk stays empty', () => {
+  eq(L.parseShare('猫罐头 满199减30元 优惠20元 https://example.com/a').total, null);
+  eq(pick(L.parseShare(''), 'name', 'url', 'total'), ['', '', null]);
+  eq(L.parseShare('只有名字没有链接').name, '只有名字没有链接');
+  eq(L.parseShare('牙膏120g ¥19.9 https://example.com/x').total, 19.9);
+  eq(L.parseShare('牙膏120g ¥19.9 https://example.com/x').name, '牙膏120g');
+});
+test('amounts', () => {
+  eq([L.parseAmount('24×110'), L.parseAmount('24*110'), L.parseAmount('1.5'), L.parseAmount('0'), L.parseAmount('abc'), L.parseAmount('')], [2640, 2640, 1.5, null, null, null]);
+  eq(L.findAmount('抽纸3提*24包*110抽'), { amount: '3×24×110', unit: '抽' });
+  eq(L.findAmount('牛奶 1L*12盒'), { amount: '1×12', unit: '升' });
+  eq(L.findAmount('没有规格'), null);
+  eq([L.parsePrice('¥1,299.5'), L.parsePrice('x'), L.parsePrice('0')], [1299.5, null, 0]);
+});
+test('compare: kg and g together, sorted, cheapest marked', () => {
+  const r = L.compare([link('a', [30, 500, '克']), link('b', [50, 1, '千克']), link('c', [5, 1, '斤'])]);
+  eq(r.mixed, false); eq(r.groups[0].rows.map(x => [x.link.id, x.value, x.cheapest]), [['c', 1, true], ['b', 5, false], ['a', 6, false]]);
+});
+test('compare: other units stay apart, single and incomplete links are not cheapest', () => {
+  const r = L.compare([link('a', [30, 500, '毫升']), link('b', [20, 1, '瓶']), link('c', [9, null, ''])]);
+  ok(r.mixed); eq(r.groups.length, 2); eq(r.rest.map(x => x.id), ['c']); ok(r.groups.every(g => !g.rows[0].cheapest));
+});
+test('trend', () => {
+  eq(pick(L.trend(link('a', [10, 100, '克'], [12, 100, '克'])), 'dir', 'diff', 'pct'), ['up', 2, 20]);
+  eq(L.trend(link('a', [10, 100, '克'], [18, 200, '克'])).dir, 'down');   // dearer pack, cheaper per gram
+  eq(L.trend(link('a', [10, 100, '克'], [10, 1, '瓶'])).dir, 'na');
+  eq(L.trend(link('a', [10, 100, '克'])), null);
+  eq(L.trend(link('a', [10, null, ''], [8, null, ''])).dir, 'down');
+});
+test('money', () => eq([.0167, .25, 12, 12.5, 0].map(L.money), ['¥0.0167', '¥0.25', '¥12', '¥12.50', '¥0']));
+test('dates across months, leap years and DST', () => {
+  eq([L.addDays('2028-02-28', 1), L.addDays('2026-12-31', 1), L.daysBetween('2026-03-01', '2026-04-01')], ['2028-02-29', '2027-01-01', 31]);
+  eq([L.isDate('2026-02-30'), L.isDate('2026-02-28'), L.isDate('x')], [false, true, false]);
+});
+test('prediction needs two finishes and follows the real pace', () => {
+  const x = item({ qty: 4, startDate: '2026-01-01', manualDate: '2026-06-01' });
+  eq(pick(L.predict(x), 'auto', 'out'), [false, '2026-06-01']);
+  L.finish(x, '2026-01-11', '1'); eq(L.predict(x).auto, false);
+  L.finish(x, '2026-01-31', '2');                       // 10 and 20 days
+  eq(pick(L.predict(x), 'auto', 'pace', 'next', 'out'), [true, 15, '2026-02-15', '2026-03-02']);
+});
+test('prediction: time without stock does not count', () => {
+  const x = item({ qty: 1, startDate: '2026-01-01' });
+  L.finish(x, '2026-01-11', '1'); x.qty = 1; x.startDate = '2026-03-01'; L.finish(x, '2026-03-11', '2'); x.qty = 1; x.startDate = '2026-04-01';
+  eq(L.predict(x).next, '2026-04-11');
+});
+test('prediction: two finishes on one day give no pace', () => {
+  const x = item({ qty: 3 }); L.finish(x, '2026-01-01', '1'); L.finish(x, '2026-01-01', '2'); eq(L.predict(x), null);
+});
+test('finish and undo', () => {
+  const x = item({ qty: 1, startDate: '2026-01-01', manualDate: '2026-02-01' }), before = structuredClone(x);
+  L.finish(x, '2026-01-20', '1'); eq(pick(x, 'qty', 'startDate', 'manualDate'), [0, '', '']);
+  x.rebuy = 'want'; L.undoFinish(x); eq(x, before);
+  L.finish(x, '2026-01-20', '1'); x.qty = 5; x.startDate = '2026-01-25'; L.undoFinish(x); eq(pick(x, 'qty', 'startDate'), [6, '2026-01-25']);
+});
+test('moving a finish date', () => {
+  const x = item({ qty: 2, startDate: '2026-01-10' }); const e = L.finish(x, '2026-01-20', '1');
+  L.moveFinish(x, e, '2026-01-18'); eq([e.date, x.startDate, e.start], ['2026-01-18', '2026-01-18', '2026-01-10']);
+  L.moveFinish(x, e, '2026-01-05'); eq(e.start, '');
+});
+test('alerts', () => {
+  const t = (o, l = { low: 7, exp: 14 }) => L.alerts(item(o), '2026-01-10', l).map(a => a.type);
+  eq(t({ expDate: '2026-01-24' }), ['expiring']); eq(t({ expDate: '2026-01-25' }), []); eq(t({ expDate: '2026-01-09' }), ['expired']);
+  eq(t({ manualDate: '2026-01-17' }), ['low']); eq(t({ manualDate: '2026-01-18' }), []); eq(t({ manualDate: '2026-01-01' }), ['low']);
+  eq(t({ qty: 0, expDate: '2026-01-01' }), ['out']); eq(t({ qty: 0, rebuy: 'want' }), ['buy']); eq(t({ qty: 0, rebuy: 'no' }), []);
+});
+test('links: only web addresses', () => eq(['javascript:alert(1)', 'example.com/a', 'https://a.cn/x', 'data:text/html,x', '随便'].map(L.safeUrl), ['', 'https://example.com/a', 'https://a.cn/x', '', '']));
+test('backup: junk refused, dangerous fields dropped', () => {
+  throws(() => L.readBackup('hi')); throws(() => L.readBackup('{}')); throws(() => L.readBackup('{"app":"home-stash","version":9,"boxes":[],"items":[]}'));
+  const r = L.readBackup(JSON.stringify({ app: 'home-stash', version: 1, boxes: [{ id: '"><img>', name: 'x' }, { id: 'b1', name: '厨房' }], photos: [{ id: 'p', data: 'data:text/html;base64,AAAA' }],
+    items: [{ id: 'i1', boxId: 'gone', name: 5, photo: 'p', qty: -3, expDate: '2026-99-99', links: [{ id: 'l', url: 'javascript:1', history: [{ date: '2026-01-01', total: 3, unit: '<b>' }] }] }] }));
+  eq(r.boxes.map(b => b.id), ['b1', 'box-lost']); const x = r.items[0];
+  eq(pick(x, 'boxId', 'photo', 'qty', 'expDate'), ['box-lost', '', 1, '']); eq([x.links[0].url, x.links[0].history[0].unit], ['', '']);
+});
