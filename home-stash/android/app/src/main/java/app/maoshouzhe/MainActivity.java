@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
         try { web = new WebView(this); }
         catch (RuntimeException e) { say("手机缺少系统组件 Android System WebView，请在应用商店更新后再打开。"); return; }
         WebSettings s = web.getSettings();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Chrome/(\\d+)").matcher(s.getUserAgentString());
+        if (m.find() && Integer.parseInt(m.group(1)) < 88) new AlertDialog.Builder(this).setTitle("网页组件太旧了").setMessage("画面可能会乱。请在应用商店更新“Android System WebView”或“Chrome”，再重新打开。").setPositiveButton("知道了", null).show();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100);
         web.setBackgroundColor(Color.TRANSPARENT);
