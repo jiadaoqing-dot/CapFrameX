@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     FrameLayout root;
     WebView web;
     ValueCallback<Uri[]> picking;
-    boolean camera, loaded;
+    boolean camera, loaded, saving;
     String share = "", page = "", cat = "";
 
     @Override protected void onCreate(Bundle b) {
@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         }
         if (code == SAVE) {
             Uri u = result == RESULT_OK && d != null ? d.getData() : null;
-            if (u == null) { js("window.appSaved&&appSaved(false)"); return; }
+            if (u == null) { saving = false; js("window.appSaved&&appSaved(false)"); return; }
             new Thread(() -> {
                 boolean ok = false;
                 try (InputStream in = new FileInputStream(backup()); OutputStream out = getContentResolver().openOutputStream(u, "wt")) {
@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
                     ok = true;
                 } catch (IOException | RuntimeException e) { /* reported below */ }
                 backup().delete();
-                boolean done = ok; runOnUiThread(() -> js("window.appSaved&&appSaved(" + done + ")"));
+                boolean done = ok; runOnUiThread(() -> { saving = false; js("window.appSaved&&appSaved(" + done + ")"); });
             }).start();
         }
     }
@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
     // The launcher icon follows the chosen cat. Changed only when the app leaves the screen: some launchers close an app whose icon changes.
     @Override protected void onStop() {
         super.onStop();
-        if (cat.isEmpty() || picking != null) return;
+        if (cat.isEmpty() || picking != null || saving) return;
         PackageManager m = getPackageManager();
         for (String pass : new String[] { "on", "off" }) for (String k : new String[] { "a", "b", "c", "d" }) {
             boolean want = k.equals(cat); if (want != pass.equals("on")) continue;
@@ -185,8 +185,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void backupPart(String s) throws IOException { try (FileOutputStream f = new FileOutputStream(backup(), true)) { f.write(s.getBytes(StandardCharsets.UTF_8)); } }
         @JavascriptInterface public void backupSave(String name) {
             runOnUiThread(() -> {
+                saving = true;
                 try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), SAVE); }
-                catch (ActivityNotFoundException e) { js("window.appSaved&&appSaved(false)"); }
+                catch (ActivityNotFoundException e) { saving = false; js("window.appSaved&&appSaved(false)"); }
             });
         }
         @JavascriptInterface public void setReminders(String json) { Reminders.prefs(MainActivity.this).edit().putString("list", json).apply(); }

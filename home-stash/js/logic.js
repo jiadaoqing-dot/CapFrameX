@@ -27,22 +27,24 @@
   const ALIAS = new Map(Object.values(UNITS).flatMap(u => u.alias.map(a => [a, u.name])));
   const UNIT_RE = [...ALIAS.keys()].sort((a, b) => b.length - a.length).join('|');
 
+  const half = s => String(s == null ? '' : s).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   // "110", "24×110", "24*110" → number, or null
   function parseAmount(s) {
-    const t = String(s == null ? '' : s).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[,，\s]/g, '');
+    const t = half(s).replace(/[,，\s]/g, '');
     if (!/^\d+(\.\d+)?([*xX×✕]\d+(\.\d+)?)*$/.test(t)) return null;
     const v = t.split(/[*xX×✕]/).reduce((a, b) => a * Number(b), 1);
     return v > 0 && isFinite(v) ? Math.round(v * 1e6) / 1e6 : null;
   }
   function parsePrice(s) {
-    const t = String(s == null ? '' : s).replace(/[¥￥,，\s元]/g, '');
+    const t = half(s).replace(/[¥￥,，\s元]/g, '');
     return /^\d+(\.\d+)?$/.test(t) && Number(t) < 1e8 ? Number(t) : null;
   }
   // Finds "110抽*24包", "24包×110抽", "3kg", "500ml*2" in a product name
+  const NOT_WORD = '(?![a-wyz]|x(?!\\s*\\d))';   // "100gb" is no 100 g, but the x in "500mlx2" multiplies
   function findAmount(name) {
     const num = '\\d+(?:\\.\\d+)?';
-    const part = `(${num})\\s*(${UNIT_RE})(?![a-z])(?:\\s*[/／每]\\s*(?:${UNIT_RE}))?`;
-    const re = new RegExp(`${part}(?:\\s*[*xX×✕]\\s*${num}\\s*(?:(?:${UNIT_RE})(?![a-z])(?:\\s*[/／]\\s*(?:${UNIT_RE}))?)?)*`, 'gi');
+    const part = `(${num})\\s*(${UNIT_RE})${NOT_WORD}(?:\\s*[/／每]\\s*(?:${UNIT_RE}))?`;
+    const re = new RegExp(`${part}(?:\\s*[*xX×✕]\\s*${num}\\s*(?:(?:${UNIT_RE})${NOT_WORD}(?:\\s*[/／]\\s*(?:${UNIT_RE}))?)?)*`, 'gi');
     let best = null;
     for (const m of String(name).matchAll(re)) {
       const nums = [], units = [];
@@ -196,7 +198,7 @@
     for (const x of items) {
       if (x.demo || x.qty <= 0) continue;
       const p = predict(x);
-      if (p) add(x, 'low', addDays(p.out, -lead.low), `${x.name}快用完了，大约${md(p.out)}`);
+      if (p) { const early = addDays(p.out, -lead.low); if (early >= now) add(x, 'low', early, `${x.name}快用完了，大约${md(p.out)}`); else add(x, 'last', p.out, `${x.name}今天差不多用完了`); }
       if (x.expDate) { add(x, 'exp', addDays(x.expDate, -lead.exp), `${x.name}快过期了，${md(x.expDate)}到期`); if (lead.exp) add(x, 'end', x.expDate, `${x.name}今天到期`); }
     }
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);

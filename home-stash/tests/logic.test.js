@@ -31,6 +31,9 @@ test('amounts', () => {
   eq([L.parseAmount('24×110'), L.parseAmount('24*110'), L.parseAmount('1.5'), L.parseAmount('0'), L.parseAmount('abc'), L.parseAmount('')], [2640, 2640, 1.5, null, null, null]);
   eq(L.findAmount('抽纸3提*24包*110抽'), { amount: '3×24×110', unit: '抽' });
   eq(L.findAmount('牛奶 1L*12盒'), { amount: '1×12', unit: '升' });
+  eq(['24包x110抽', '500mlx2瓶', '500mlX2', '100抽x20包', '100gx3袋', '牛奶250mlx24盒整箱'].map(s => L.findAmount(s)), [{ amount: '24×110', unit: '抽' }, { amount: '500×2', unit: '毫升' }, { amount: '500×2', unit: '毫升' }, { amount: '100×20', unit: '抽' }, { amount: '100×3', unit: '克' }, { amount: '250×24', unit: '毫升' }]);
+  eq([L.findAmount('U盘 100gb'), L.findAmount('5gxl')], [null, null]);
+  eq([L.parsePrice('１２．５'), L.parsePrice('￥９９')], [12.5, 99]);
   eq(L.findAmount('没有规格'), null);
   eq([L.parsePrice('¥1,299.5'), L.parsePrice('x'), L.parsePrice('0')], [1299.5, null, 0]);
 });
@@ -88,7 +91,7 @@ test('alerts', () => {
 });
 test('reminders for system notifications', () => {
   const r = L.reminders([item({ id: 'a', name: '牛奶', expDate: '2026-01-20' }), item({ id: 'b', name: '米', manualDate: '2026-01-12' }), item({ id: 'c', name: '盐', manualDate: '2026-02-12' }), item({ id: 'd', name: '例', demo: true, expDate: '2026-03-01' }), item({ id: 'e', name: '无', qty: 0, expDate: '2026-03-01' })], '2026-01-10', { low: 7, exp: 14 });
-  eq(r.map(x => [x.date, x.text]), [['2026-01-20', '牛奶今天到期'], ['2026-02-05', '盐快用完了，大约2月12日']]);
+  eq(r.map(x => [x.date, x.text]), [['2026-01-12', '米今天差不多用完了'], ['2026-01-20', '牛奶今天到期'], ['2026-02-05', '盐快用完了，大约2月12日']]);
 });
 test('links: only web addresses', () => eq(['javascript:alert(1)', 'example.com/a', 'https://a.cn/x', 'data:text/html,x', '随便'].map(L.safeUrl), ['', 'https://example.com/a', 'https://a.cn/x', '', '']));
 test('backup: junk refused, dangerous fields dropped', () => {

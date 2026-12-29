@@ -181,8 +181,8 @@
   function applyLook() {
     const r = document.documentElement; r.dataset.look = state.set.theme;
     $('meta[name=theme-color]').content = LOOKS[state.set.theme][1];
+    if (native) { native.setLook(LOOKS[state.set.theme][1], state.set.cat); return; }   // the APK has no web icons
     $('link[rel=icon]').href = $('link[rel=apple-touch-icon]').href = `icons/${state.set.cat}-192.png`;
-    if (native) native.setLook(LOOKS[state.set.theme][1], state.set.cat);
     const m = $('link[rel=manifest]'); if (m) m.href = `app-${state.set.cat}.webmanifest`;
   }
 
@@ -302,11 +302,13 @@
           const n = copy(x), data = { platform: v('l-plat'), title: v('l-title'), url };
           if (l) { const t = n.links.find(y => y.id === l.id); Object.assign(t, data); t.history[t.history.length - 1] = { ...rec, date: L.latest(l).date }; }
           else n.links.push({ id: uid(), ...data, history: [rec] });
-          await commit(n); close(n);
+          await commitOwn(n); close(n);
         } catch (er) { console.error(er); toast('没有保存成功，请再试一次。'); } finally { busy = false; }
       };
     });
   }
+  // What the user typed in makes an example theirs; only trying "used up" does not
+  const commitOwn = n => { n.demo = false; return commit(n); };
   async function commit(n) { await put(n); const i = state.items.findIndex(y => y.id === n.id); if (i < 0) state.items.push(n); else state.items[i] = n; persist(); return n; }
   const pasteSheet = item => sheet(item ? '加链接' : '粘贴分享文字', `<div class="stack">${pasteBox}${clip ? `<button class="wide" id="p-clip">${icon('paste')}从剪贴板粘贴</button>` : ''}<p class="err" id="p-err" role="alert"></p><button class="solid big wide" id="p-go">拆开看看</button>${item ? '<button class="wide" id="p-hand">不粘贴，自己填</button>' : ''}</div>`,
     (d, close) => {
@@ -423,27 +425,27 @@
     async restock({ id }) {
       const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate><div class="two">${stepper('r-qty', '买了几份', 1)}${inp('r-price', '价格（元，可不填）', '', 'inputmode="decimal" autocomplete="off"')}</div><div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
         (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
-      if (!r) return; const n = copy(x); n.qty += r.qty; if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commit(n); render(); toast(`放好了，现在有${n.qty}份。`);
+      if (!r) return; const n = copy(x); n.qty += r.qty; if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
     },
     async manual({ id }) {
       const x = itemOf(id), v = await sheet('大约哪天用完？', `<form class="stack">${inp('m-date', '日期', x.manualDate || L.addDays(L.today(), 30), 'type="date"')}<button class="solid big wide">记下</button>${x.manualDate ? '<button type="button" class="wide" id="m-no">不用提醒</button>' : ''}</form>`, (d, close) => { $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#m-date', d).value; if (L.isDate(t)) close(t); }; const n = $('#m-no', d); if (n) n.onclick = () => close('none'); });
-      if (!v) return; const n = copy(x); n.manualDate = v === 'none' ? '' : v; await commit(n); render();
+      if (!v) return; const n = copy(x); n.manualDate = v === 'none' ? '' : v; await commitOwn(n); render();
     },
     async moveLog({ id, log }) {
       const v = await sheet('哪天用完的？', `<form class="stack">${inp('g-date', '日期', itemOf(id).log.find(e => e.id === log).date, `type="date" max="${L.today()}"`)}<p class="err" id="e-g" role="alert"></p><button class="solid big wide">保存</button></form>`, (d, close) => { $('form', d).noValidate = true; $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#g-date', d).value; if (!L.isDate(t) || t > L.today()) { $('#e-g', d).textContent = '日期不能晚于今天。'; return; } close(t); }; });
-      if (!v) return; const n = copy(itemOf(id)); L.moveFinish(n, n.log.find(e => e.id === log), v); await commit(n); render();
+      if (!v) return; const n = copy(itemOf(id)); L.moveFinish(n, n.log.find(e => e.id === log), v); await commitOwn(n); render();
     },
     async addLink({ id }) { const x = itemOf(id), p = await pasteSheet(x); if (p && await linkForm(x, null, p === 'hand' ? null : p)) { render(); toast('链接存好了。'); } },
     async newPrice({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), h = L.latest(l);
       const r = await sheet('现在多少钱？', `<form class="stack" novalidate><p class="soft">上次 ${showDate(h.date)}：${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</p>${priceFields({ ...h, total: '' })}<p class="err" id="e-n" role="alert"></p><button class="solid big wide">记下新价格</button></form>`, (d, close) => { bindPrice(d); $('form', d).onsubmit = e => { e.preventDefault(); const { rec, bad } = readPrice(d); $('#e-n', d).textContent = bad; if (!bad) close(rec); }; });
-      if (!r) return; const n = copy(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commit(n); render(); const t = L.trend(k); toast({ up: '涨价了，猫皱了皱眉。', down: '降价了，猫点了点头。', same: '价格没变。', na: '记下了。' }[t.dir]);
+      if (!r) return; const n = copy(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commitOwn(n); render(); const t = L.trend(k); toast({ up: '涨价了，猫皱了皱眉。', down: '降价了，猫点了点头。', same: '价格没变。', na: '记下了。' }[t.dir]);
     },
     async linkMore({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), hs = l.history;
       const v = await sheet('价格记录', `<ul class="hist num">${hs.map((h, i) => { const u = L.unitPrice(h); return `<li><span>${showDate(h.date)}<br><span class="soft">${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</span></span><span style="text-align:right"><b>${u ? L.money(u.value) + '/' + u.per : ''}</b><br>${i ? trendText(L.change(hs[i - 1], h)) : '<span class="soft">第一次记</span>'}</span></li>`; }).reverse().join('')}</ul><div class="stack" style="margin-top:14px"><button class="wide" data-v="edit">${icon('pencil')}编辑链接</button><button class="wide" data-v="del">${icon('trash')}删除链接</button></div>`, (d, close) => $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)));
       if (v === 'edit' && await linkForm(itemOf(id), l)) render();
-      if (v === 'del' && await ask('删除这个链接？', '价格记录会一起删掉。', [['y', '删除'], ['', '取消']])) { const n = copy(itemOf(id)); n.links = n.links.filter(y => y.id !== link); await commit(n); render(); }
+      if (v === 'del' && await ask('删除这个链接？', '价格记录会一起删掉。', [['y', '删除'], ['', '取消']])) { const n = copy(itemOf(id)); n.links = n.links.filter(y => y.id !== link); await commitOwn(n); render(); }
     },
     async look({ v }) { state.set.theme = v; applyLook(); await saveSet(); render(); },
     async cat({ v }) { state.set.cat = v; lineNo = 0; applyLook(); await saveSet(); render(); },
@@ -516,13 +518,19 @@
     const used = new Set(state.items.map(x => x.photo)); state.set.photoFormat = 2;
     await DB.write(s => { good.forEach(p => s.photos.put(p)); demo.forEach(p => used.has(p.id) && s.photos.put(p)); items.forEach(x => s.items.put(x)); s.meta.put(state.set); });
   }
+  // Before 1.0.1 an example stayed an example when the user added a link, a price, stock or a date to it
+  async function claim() {
+    const was = new Map(window.makeDemo(L).items.map(x => [x.id, x])), prices = x => x.links.reduce((n, l) => n + l.history.length, 0);
+    const own = state.items.filter(x => { const o = x.demo && was.get(x.id); return o && (x.links.length > o.links.length || prices(x) > prices(o) || x.qty > o.qty || (x.manualDate && !o.manualDate)); });
+    if (own.length) { own.forEach(x => { x.demo = false; }); await put(...own); }
+  }
   async function seed() {
     const d = window.makeDemo(L), photos = samplePhotos(); state.set.photoFormat = 2;
     await DB.write(s => { d.boxes.forEach(b => s.boxes.put(b)); d.items.forEach(x => s.items.put(x)); photos.forEach(p => s.photos.put(p)); s.meta.put(state.set); });
     await load();
   }
   (async () => {
-    try { await DB.open(); if (await load()) await mend(); else await seed(); }
+    try { await DB.open(); if (await load()) { await mend(); await claim(); } else await seed(); }
     catch (e) { console.error(e); view.innerHTML = `<div class="empty">${svg('peek_b')}<h2>这里存不了东西</h2><p>这个浏览器不让网页保存数据。请关掉无痕模式，或者换成 Chrome 打开。</p></div>`; return; }
     applyLook(); render(); downloads(); ready = true; openShare();
     if ('serviceWorker' in navigator && !inFrame && !native && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

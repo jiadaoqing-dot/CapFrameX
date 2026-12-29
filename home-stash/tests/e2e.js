@@ -89,6 +89,13 @@ let fails = 0;
     T('edited examples and own items survive clearing', async h => {
       await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.p.fill('#f-name', '我的豆子'); await h.btn('保存'); await h.has('改好了'); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了'); assert.deepEqual(await h.p.evaluate(async () => [(await DB.all('items')).map(x => x.name), (await DB.all('boxes')).map(x => x.name), (await DB.all('photos')).length]), [['我的豆子'], ['厨房'], 1]); assert.equal(await h.p.locator('.demo').count(), 0);
     }),
+    T('an example with own content survives clearing, a tried one does not', async h => {
+      await h.go('item-demo-i3'); await h.p.locator('.lk', { hasText: '示例店甲' }).getByText('改价格').tap(); await h.p.fill('#l-total', '19.9'); await h.btn('记下新价格'); await h.has('降价了'); assert.equal((await h.item('卷纸')).demo, false);
+      await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal((await h.item('牛奶')).demo, true);
+      await h.p.evaluate(async () => { const x = await DB.get('items', 'demo-i2'); x.links.push({ id: 'z', platform: '', title: '', url: '', history: [{ date: '2026-01-01', total: 9, amount: null, unit: '' }] }); await DB.write(s => s.items.put(x)); });
+      await h.p.reload(); await h.p.waitForSelector('.view, main'); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了');
+      assert.deepEqual(await h.p.evaluate(async () => (await DB.all('items')).map(x => x.name).sort()), ['卷纸', '牙膏'].sort());
+    }),
     ...[320, 360, 430, 820].map(w => T(`nothing sticks out at ${w}px, targets are big`, async h => {
       for (const r of ['home', 'box-demo-box0', 'item-demo-i3', 'item-demo-i7', 'remind', 'set']) {
         await h.go(r); await h.p.waitForTimeout(80);

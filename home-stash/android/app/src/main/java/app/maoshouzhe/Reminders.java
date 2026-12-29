@@ -34,7 +34,7 @@ public class Reminders extends BroadcastReceiver {
     /** Every reminder is shown once: "sent" keeps the keys that were. */
     static void deliver(Context c) {
         List<String> due = new ArrayList<>();
-        Set<String> sent = new HashSet<>(prefs(c).getStringSet("sent", Collections.emptySet())), known = new HashSet<>();
+        Set<String> sent = new HashSet<>(prefs(c).getStringSet("sent", Collections.emptySet())), known = new HashSet<>(), items = new HashSet<>();
         String item = "", today = LocalDate.now().toString();
         try {
             JSONArray all = new JSONArray(prefs(c).getString("list", "[]"));
@@ -44,11 +44,11 @@ public class Reminders extends BroadcastReceiver {
                 known.add(key);
                 if (e.getString("date").compareTo(today) > 0 || !sent.add(key)) continue;
                 due.add(e.getString("text"));
-                item = e.getString("item");
+                items.add(item = e.getString("item"));
             }
         } catch (JSONException e) { return; }
         sent.retainAll(known);
-        if (due.isEmpty() || show(c, due.size() == 1 ? due.get(0) : "有" + due.size() + "件东西要留意", String.join("\n", due), due.size() == 1 ? "item-" + item : "remind"))
+        if (due.isEmpty() || show(c, due.size() == 1 ? due.get(0) : "有" + items.size() + "件东西要留意", String.join("\n", due), items.size() == 1 ? "item-" + item : "remind"))
             prefs(c).edit().putStringSet("sent", sent).apply();
     }
 
