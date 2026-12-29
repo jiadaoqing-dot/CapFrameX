@@ -101,3 +101,25 @@ test('backup: junk refused, dangerous fields dropped', () => {
   eq(r.boxes.map(b => b.id), ['b1', 'box-lost']); const x = r.items[0];
   eq(pick(x, 'boxId', 'photo', 'qty', 'expDate'), ['box-lost', '', 1, '']); eq([x.links[0].url, x.links[0].history[0].unit], ['', '']);
 });
+
+test('undo takes the record listed first, or the one named', () => {
+  const x = item({ qty: 3, startDate: '2026-12-01' }); L.finish(x, '2026-12-10', 'a'); L.finish(x, '2026-12-12', 'b'); x.rebuy = 'want'; L.moveFinish(x, x.log[0], '2026-12-15');
+  eq(L.newestFirst(x.log).map(e => e.id), ['a', 'b']);
+  const y = JSON.parse(JSON.stringify(x)); L.undoFinish(y); eq([y.log.map(e => e.id), y.qty, y.rebuy], [['b'], 2, 'want']);
+  L.undoFinish(x, 'b'); eq([x.log.map(e => e.id), x.qty, x.rebuy], [['a'], 2, '']);
+});
+test('backup: broken photos and odd settings', () => {
+  const b = L.readBackup(JSON.stringify({ app: 'home-stash', version: 1, settings: { low: 3.5, exp: 1e9 }, boxes: [{ id: 'b', name: 'x' }], items: [{ id: 'i', boxId: 'b', name: 'n', photo: 'p', qty: 1e6 }], photos: [{ id: 'p', data: 'data:image/jpeg;base64,AAAAA' }, { id: 'q', data: 'data:image/jpeg;base64,AAA=' }] }));
+  eq([b.photos.map(p => p.id), b.items[0].photo, b.items[0].qty, b.settings.low, b.settings.exp], [['q'], '', 9999, 4, 365]);
+});
+test('merge keeps both sides', () => {
+  let k = 0; const uid = () => 'new' + ++k, box = (id, name, o) => ({ id, name, order: 0, look: 0, demo: false, ...o }), P = 'data:image/jpeg;base64,AAA=';
+  const mine = { boxes: [box('b1', '厨房')], items: [item({ id: 'x', boxId: 'b1', name: '米', qty: 5, photo: 'p1' }), item({ id: 's', boxId: 'b1', name: '盐', photo: '' }), item({ id: 'demo-i1', boxId: 'b1', name: '例', demo: true, photo: 'demo-p' })] };
+  const file = { app: 'home-stash', version: 1, boxes: [box('b9', '厨房'), box('b2', '浴室'), box('b3', '示例', { demo: true })], photos: [{ id: 'p1', data: P }, { id: 'p2', data: P }],
+    items: [item({ id: 'x', boxId: 'b9', name: '米', qty: 1, photo: 'p1' }), item({ id: 's', boxId: 'b9', name: '盐', photo: '' }), item({ id: 'demo-i1', boxId: 'b9', name: '我的', photo: 'p2' }), item({ id: 'n', boxId: 'b2', name: '皂', photo: '' })] };
+  const m = L.merge(mine, L.readBackup(JSON.stringify(file)), uid);
+  eq(m.items.map(x => [x.id, x.name, x.qty, x.boxId, x.photo]), [['new1', '米（备份里的）', 1, 'b1', 'new2'], ['demo-i1', '我的', 1, 'b1', 'p2'], ['n', '皂', 1, 'b2', '']]);
+  eq([m.boxes.map(b => b.name), m.photos.map(p => p.id), m.dropPhotos, m.both], [['浴室'], ['new2', 'p2'], ['demo-p'], 1]);
+  const after = { boxes: mine.boxes.concat(m.boxes), items: mine.items.filter(x => x.id !== 'demo-i1').concat(m.items) };
+  eq(L.merge(after, L.readBackup(JSON.stringify(file)), uid).items, []);
+});

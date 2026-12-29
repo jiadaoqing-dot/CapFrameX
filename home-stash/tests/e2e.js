@@ -89,6 +89,13 @@ let fails = 0;
     T('edited examples and own items survive clearing', async h => {
       await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.p.fill('#f-name', '我的豆子'); await h.btn('保存'); await h.has('改好了'); await h.go('home'); await h.btn('清空示例'); await h.btn('清空'); await h.has('清空了'); assert.deepEqual(await h.p.evaluate(async () => [(await DB.all('items')).map(x => x.name), (await DB.all('boxes')).map(x => x.name), (await DB.all('photos')).length]), [['我的豆子'], ['厨房'], 1]); assert.equal(await h.p.locator('.demo').count(), 0);
     }),
+    T('merge keeps my changes, a first box can be made from the form', async h => {
+      await h.go('set'); const [dl] = await Promise.all([h.p.waitForEvent('download'), h.btn('导出备份')]), file = await dl.path();
+      await h.go('item-demo-i4'); await h.tap('[data-act=edit]'); await h.p.fill('#f-name', '我的豆子'); await h.btn('保存'); await h.has('改好了');
+      await h.go('set'); await h.p.setInputFiles('#importFile', file); await h.btn('合并'); await h.has('这里都有了'); assert.equal(await h.p.evaluate(() => DB.get('items', 'demo-i4').then(x => x.name)), '我的豆子');
+      await h.p.evaluate(() => DB.write(s => { s.items.clear(); s.boxes.clear(); s.photos.clear(); })); await h.p.reload(); await h.p.waitForSelector('[data-act=add]'); await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药');
+      assert.match(await h.txt('#f-box'), /还没有盒子/); await h.p.selectOption('#f-box', '+'); await h.p.locator('dialog input').last().fill('药箱'); await h.p.locator('dialog').last().locator('button.solid').tap(); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好'); await h.p.waitForFunction(() => DB.all('items').then(a => a.length === 1));
+    }),
     T('an example with own content survives clearing, a tried one does not', async h => {
       await h.go('item-demo-i3'); await h.p.locator('.lk', { hasText: '示例店甲' }).getByText('改价格').tap(); await h.p.fill('#l-total', '19.9'); await h.btn('记下新价格'); await h.has('降价了'); assert.equal((await h.item('卷纸')).demo, false);
       await h.go('item-demo-i5'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal((await h.item('牛奶')).demo, true);
@@ -115,7 +122,7 @@ let fails = 0;
       assert.equal(await h.p.evaluate(() => DB.all('photos').then(a => a.filter(p => p.buf).length)), 9); assert.equal(await h.txt('.it .ph.no'), '读不出');
     }),
     T('Android app: share, back, notifications, backup, clipboard', async h => {
-      await h.p.addInitScript(() => { const n = window.N = { on: false, h: 9, parts: '', list: [], ok: false }; window.MaoNative = { clipboard: () => '「纸巾 100抽*10包」 https://3.cn/abc ¥20', backupStart() { n.parts = ''; }, backupPart(s) { n.parts += s; }, backupSave(f) { n.file = f; setTimeout(() => appSaved(true), 50); }, setReminders(j) { n.list = JSON.parse(j); }, notifyOn: () => n.on, notifyHour: () => n.h, setNotify(o, t) { n.on = o; n.h = t; }, askNotify() { setTimeout(() => appPermission(n.ok), 20); }, openNotifySettings() { n.settings = true; }, testNotify() { n.test = true; }, setLook(c, k) { n.look = c + k; } }; });
+      await h.p.addInitScript(() => { const n = window.N = { on: false, h: 9, parts: '', list: [], ok: false }; window.MaoNative = { clipboard: () => '「纸巾 100抽*10包」 https://3.cn/abc ¥20', backupStart() { n.parts = ''; }, backupPart(s) { n.parts += s; }, backupSave(f) { n.file = f; setTimeout(() => appSaved(true), 50); }, setReminders(j) { n.list = JSON.parse(j); }, notifyOn: () => n.on, notifyHour: () => n.h, setNotify(o, t) { n.on = o; n.h = t; }, askNotify() { setTimeout(() => appPermission(n.ok), 20); }, photoDone() { n.shot = (n.shot || 0) + 1; }, openNotifySettings() { n.settings = true; }, testNotify() { n.test = true; }, setLook(c, k) { n.look = c + k; } }; });
       await h.p.reload(); await h.p.waitForSelector('.bx'); const N = k => h.p.evaluate(k => N[k], k), back = () => h.p.evaluate(() => appBack()), gone = () => h.p.waitForFunction(() => !document.querySelector('dialog'));
       assert.deepEqual([await N('list'), await N('look'), await back()], [[], '#f6eedcb', false]);
       await h.tap('.bx'); await h.p.waitForSelector('.list'); assert.equal(await back(), true); await h.p.waitForSelector('.bx'); await h.go('set'); assert.equal(await back(), true); await h.p.waitForSelector('.bx');

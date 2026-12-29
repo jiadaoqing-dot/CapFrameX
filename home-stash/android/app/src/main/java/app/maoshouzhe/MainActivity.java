@@ -132,13 +132,16 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent d) {
         if (code == PICK && picking != null) {
-            Uri u = result != RESULT_OK ? null : camera ? (ShotProvider.file(this).length() > 0 ? ShotProvider.URI : null) : d != null ? d.getData() : null;
+            // Some camera apps ignore the file they were given and return an address of their own
+            Uri u = result != RESULT_OK ? null : camera && ShotProvider.file(this).length() > 0 ? ShotProvider.URI : d != null ? d.getData() : null;
+            if (u != null && !"content".equals(u.getScheme())) u = null;
+            if (u == null && result == RESULT_OK) say(camera ? "相机没有把照片交回来，请从相册选。" : "没有拿到文件，请再选一次。");
             picking.onReceiveValue(u == null ? null : new Uri[] { u });
             picking = null;
         }
         if (code == SAVE) {
             Uri u = result == RESULT_OK && d != null ? d.getData() : null;
-            if (u == null) { saving = false; js("window.appSaved&&appSaved(false)"); return; }
+            if (u == null) { saving = false; backup().delete(); js("window.appSaved&&appSaved(false)"); return; }
             new Thread(() -> {
                 boolean ok = false;
                 try (InputStream in = new FileInputStream(backup()); OutputStream out = getContentResolver().openOutputStream(u, "wt")) {
@@ -181,6 +184,7 @@ public class MainActivity extends Activity {
             try { l.await(3, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { /* empty */ }
             return out[0];
         }
+        @JavascriptInterface public void photoDone() { ShotProvider.file(MainActivity.this).delete(); }
         @JavascriptInterface public void backupStart() { backup().delete(); }
         @JavascriptInterface public void backupPart(String s) throws IOException { try (FileOutputStream f = new FileOutputStream(backup(), true)) { f.write(s.getBytes(StandardCharsets.UTF_8)); } }
         @JavascriptInterface public void backupSave(String name) {
@@ -203,7 +207,12 @@ public class MainActivity extends Activity {
                 else js("window.appPermission&&appPermission(" + Reminders.manager(MainActivity.this).areNotificationsEnabled() + ")");
             });
         }
-        @JavascriptInterface public void openNotifySettings() { runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))); }
+        @JavascriptInterface public void openNotifySettings() { 
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+                catch (ActivityNotFoundException | SecurityException e) { say("请到系统设置的应用列表里找“猫收着”。"); }
+            });
+        }
         @JavascriptInterface public void testNotify() { Reminders.show(MainActivity.this, "喵，通知是通的", "东西快用完或快过期时，猫会这样叫你。", "remind"); }
         @JavascriptInterface public void setLook(String color, String k) {
             if (!color.matches("#[0-9a-f]{6}") || !k.matches("[abcd]")) return;

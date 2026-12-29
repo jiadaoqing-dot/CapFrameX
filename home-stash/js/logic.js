@@ -213,13 +213,16 @@
     item.log.push(e);
     return e;
   }
-  // Takes the newest record back; anything changed since then (a restock, an edit) stays
-  function undoFinish(item) {
-    const e = item.log.pop(); if (!e) return;
+  // Newest first, as the item page lists them; of one day, the one recorded last comes first
+  const newestFirst = log => log.map((e, i) => [e, i]).sort(([a, i], [b, j]) => a.date < b.date ? 1 : a.date > b.date ? -1 : j - i).map(p => p[0]);
+  // Takes a record back (without an id the one listed first); anything changed since then (a restock, an edit) stays
+  function undoFinish(item, id) {
+    const e = id ? item.log.find(y => y.id === id) : newestFirst(item.log)[0]; if (!e) return;
+    const last = e === item.log[item.log.length - 1]; item.log.splice(item.log.indexOf(e), 1);
     item.qty += 1;
     if (item.startDate === e.now.startDate) item.startDate = e.was.startDate;
     if (item.manualDate === e.now.manualDate) item.manualDate = e.was.manualDate;
-    item.rebuy = e.was.rebuy;
+    if (last) item.rebuy = e.was.rebuy;
   }
   function moveFinish(item, e, date) {
     if (item.startDate && item.startDate === e.now.startDate && e === item.log[item.log.length - 1]) item.startDate = e.now.startDate = date;
@@ -231,19 +234,20 @@
   const str = (v, n = 200) => typeof v === 'string' ? v.slice(0, n) : '';
   const date = v => isDate(v) ? v : '';
   const num = (v, d) => typeof v === 'number' && isFinite(v) && v >= 0 ? v : d;
+  const days = (v, d) => Math.min(365, Math.round(num(v, d)));
   const key = v => typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : null;
   const arr = v => Array.isArray(v) ? v : [];
   function readBackup(text) {
     let j; try { j = JSON.parse(text); } catch { throw new Error('这不是备份文件，或者文件已经损坏。'); }
     if (!j || j.app !== 'home-stash' || !Array.isArray(j.boxes) || !Array.isArray(j.items)) throw new Error('这不是猫收着的备份文件。');
     if (j.version > 1) throw new Error('这个备份来自更新的版本，请先更新 app。');
-    const photos = arr(j.photos).filter(p => p && key(p.id) && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data)).map(p => ({ id: p.id, data: p.data }));
+    const photos = arr(j.photos).filter(p => p && key(p.id) && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p.data) && (p.data.length - p.data.indexOf(',') - 1) % 4 === 0).map(p => ({ id: p.id, data: p.data }));
     const has = new Set(photos.map(p => p.id));
     const boxes = arr(j.boxes).filter(b => b && key(b.id)).map((b, i) => ({ id: b.id, name: str(b.name, 20) || '没名字的盒子', order: num(b.order, i), look: num(b.look, 0) % 3 | 0, demo: b.demo === true }));
     const ids = new Set(boxes.map(b => b.id));
     const items = arr(j.items).filter(x => x && key(x.id)).map(x => ({
       id: x.id, boxId: ids.has(x.boxId) ? x.boxId : '', name: str(x.name, 80) || '没名字的东西', photo: has.has(x.photo) ? x.photo : '',
-      place: str(x.place), spec: str(x.spec), qty: Math.floor(num(x.qty, 1)), price: x.price == null ? null : num(x.price, null),
+      place: str(x.place), spec: str(x.spec), qty: Math.min(9999, Math.floor(num(x.qty, 1))), price: x.price == null ? null : num(x.price, null),
       buyDate: date(x.buyDate), startDate: date(x.startDate), expDate: date(x.expDate), manualDate: date(x.manualDate),
       rebuy: ['want', 'no'].includes(x.rebuy) ? x.rebuy : '', created: num(x.created, 0), demo: x.demo === true,
       log: arr(x.log).filter(e => e && isDate(e.date)).map((e, i) => {
@@ -261,10 +265,38 @@
       items.forEach(x => { x.boxId = x.boxId || b.id; });
     }
     const s = j.settings || {};
-    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd'].includes(s.cat) ? s.cat : 'b', low: num(s.low, 7), exp: num(s.exp, 14) }, exported: date(j.exported) };
+    return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd'].includes(s.cat) ? s.cat : 'b', low: days(s.low, 7), exp: days(s.exp, 14) }, exported: date(j.exported) };
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, moveFinish, readBackup };
+  // Adds a backup to what is here without losing either side. Same record: kept once. Changed on one side: mine stays, the
+  // backup's comes in beside it. Untouched examples give way. Boxes of one name become one.
+  const COPY = '（备份里的）';
+  function merge(mine, b, uid) {
+    const clean = readBackup(JSON.stringify({ app: 'home-stash', version: 1, boxes: mine.boxes, items: mine.items })).items.map((x, i) => ({ ...x, photo: mine.items[i].photo }));
+    const sig = x => JSON.stringify({ ...x, id: '', boxId: '', photo: '' });
+    const here = new Map(clean.map(x => [x.id, x])), sigs = new Set(clean.map(sig)), usedPhotos = new Set(clean.map(x => x.photo));
+    const out = { boxes: [], items: [], photos: [], dropPhotos: [], both: 0 }, target = new Map(), data = new Map(b.photos.map(p => [p.id, p.data]));
+    for (const x of b.items) {
+      const m = here.get(x.id), n = { ...x };
+      if (m) {
+        if (x.demo || (sig(m) === sig(x) && (!x.photo || x.photo === m.photo))) continue;
+        if (!m.demo) { n.id = uid(); n.name = x.name.slice(0, 80 - COPY.length) + COPY; if (sigs.has(sig(n))) continue; out.both++; }
+        else if (m.photo && m.photo !== n.photo) out.dropPhotos.push(m.photo);
+      }
+      if (n.photo) { if (usedPhotos.has(n.photo) && !(m && m.demo && m.photo === n.photo)) n.photo = uid(); usedPhotos.add(n.photo); out.photos.push({ id: n.photo, data: data.get(x.photo) }); }
+      out.items.push(n);
+    }
+    const need = new Set(out.items.map(x => x.boxId)); let order = Math.max(-1, ...mine.boxes.map(x => x.order));
+    for (const x of b.boxes) {
+      const m = mine.boxes.find(y => y.id === x.id) || mine.boxes.concat(out.boxes).find(y => y.name === x.name);
+      target.set(x.id, m ? m.id : x.id);
+      if (!m && (!x.demo || need.has(x.id))) out.boxes.push({ ...x, order: ++order });
+    }
+    out.items.forEach(x => { x.boxId = target.get(x.boxId); });
+    return out;
+  }
+
+  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, moveFinish, newestFirst, readBackup, merge };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

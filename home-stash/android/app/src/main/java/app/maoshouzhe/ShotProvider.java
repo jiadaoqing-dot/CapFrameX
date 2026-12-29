@@ -19,8 +19,9 @@ public class ShotProvider extends ContentProvider {
         return ParcelFileDescriptor.open(file(getContext()), ParcelFileDescriptor.parseMode(mode));
     }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
-        MatrixCursor c = new MatrixCursor(new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE });
-        c.addRow(new Object[] { "shot.jpg", file(getContext()).length() });
+        MatrixCursor c = new MatrixCursor(p != null ? p : new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE });
+        MatrixCursor.RowBuilder row = c.newRow();
+        for (String n : c.getColumnNames()) row.add(OpenableColumns.DISPLAY_NAME.equals(n) ? "shot.jpg" : OpenableColumns.SIZE.equals(n) ? (Object) file(getContext()).length() : null);
         return c;
     }
     @Override public Uri insert(Uri u, ContentValues v) { return null; }

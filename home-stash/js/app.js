@@ -56,7 +56,7 @@
       };
       d.addEventListener('cancel', e => { if (e.target === d && dirty) { e.preventDefault(); leave(); } });
       d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) leave(); });
-      d.addEventListener('close', e => { if (e.target !== d) return; if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); setTimeout(openShare, 80); });
+      d.addEventListener('close', e => { if (e.target !== d) return; if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); setTimeout(openShare); });
       setup && setup(d, close, () => { dirty = true; });
       fillPhotos(d); d.showModal();
       const h = $('h2', d); h.tabIndex = -1; h.style.outline = 'none'; h.focus();   // no keyboard popping up by itself
@@ -125,7 +125,7 @@
   function pageItem(x) {
     const f = [['剩余数量', x.qty], ['位置', x.place], ['规格', x.spec], ['价格', x.price == null ? '' : L.money(x.price)], ['购买日', showDate(x.buyDate)], ['开始使用', showDate(x.startDate)],
       ['到期日', x.expDate ? `${showDate(x.expDate)}（${inDays(daysTo(x.expDate))}）` : ''], ['收纳盒', boxOf(x.boxId)?.name]].filter(p => p[1] !== '' && p[1] != null);
-    const log = x.log.slice().sort((a, b) => a.date < b.date ? 1 : -1), last = x.log[x.log.length - 1];
+    const log = L.newestFirst(x.log), last = x.log[x.log.length - 1];
     view.innerHTML = `<header class="top"><button class="bare" data-act="back" aria-label="返回">${icon('back')}</button><h1>${esc(x.name)}</h1><button class="bare" data-act="edit" data-id="${x.id}" aria-label="编辑">${icon('pencil')}</button><button class="bare" data-act="del" data-id="${x.id}" aria-label="删除">${icon('trash')}</button></header>
       ${x.photo ? photo(x, 'pic') : ''}<div class="tags" style="margin-top:14px">${tags(x)}</div>
       <dl class="info num">${f.map(p => `<div><dt>${p[0]}</dt><dd>${esc(p[1])}</dd></div>`).join('')}</dl>
@@ -159,7 +159,8 @@
   /* ---------- routing ---------- */
   let shown = null; const scrolls = {};
   const route = () => { const h = location.hash.slice(1), i = h.indexOf('-'); return i < 0 ? [h || 'home'] : [h.slice(0, i), h.slice(i + 1)]; };
-  const go = h => { location.hash = h; };
+  let moving = false;   // between asking for another page and showing it; that step closes every sheet
+  const go = h => { if (location.hash !== '#' + h) moving = true; location.hash = h; };
   function render() {
     let [p, id] = route(), hit;
     if (p === 'box' && !(hit = boxOf(id)) || p === 'item' && !(hit = itemOf(id))) p = 'home';
@@ -176,7 +177,7 @@
     if (shown !== key) { scrollTo(0, p === 'item' ? 0 : scrolls[key] || 0); shown = key; }
   }
   addEventListener('scroll', () => { render.y = scrollY; }, { passive: true });
-  addEventListener('hashchange', () => { $$('dialog[open]:not(.stage)').forEach(d => d.close()); render(); });
+  addEventListener('hashchange', () => { moving = false; $$('dialog[open]:not(.stage)').forEach(d => d.close()); render(); setTimeout(openShare); });
   let day = L.today();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== L.today()) { day = L.today(); render(); } });
 
@@ -205,13 +206,12 @@
   function bytesToData(p) { const a = new Uint8Array(p.buf); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return `data:${p.type};base64,${btoa(s)}`; }
 
   /* ---------- item form ---------- */
-  const boxPick = v => `<label>放进哪个盒子<select id="f-box">${state.boxes.map(b => `<option value="${b.id}" ${b.id === v ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ 新盒子…</option></select></label>`;
+  const boxPick = v => `<label>放进哪个盒子<select id="f-box">${state.boxes.length ? '' : '<option value="" selected>还没有盒子，点这里新建</option>'}${state.boxes.map(b => `<option value="${b.id}" ${b.id === v ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}<option value="+">＋ 新盒子…</option></select></label>`;
   function bindBoxPick(d) {
     const s = $('#f-box', d); let old = s.value;
     s.addEventListener('change', async () => { if (s.value !== '+') { old = s.value; return; } const b = await newBox(); if (b) { s.add(new Option(b.name, b.id), s.options.length - 1); old = b.id; } s.value = old; });
-    if (s.value === '+') { old = '+'; }
   }
-  async function needBox(d) { const s = $('#f-box', d); if (s.value !== '+') return s.value; const b = await newBox(); if (!b) return null; s.add(new Option(b.name, b.id), s.options.length - 1); s.value = b.id; return b.id; }
+  async function needBox(d) { const s = $('#f-box', d); if (s.value && s.value !== '+') return s.value; const b = await newBox(); if (!b) return null; s.add(new Option(b.name, b.id), s.options.length - 1); s.value = b.id; return b.id; }
   function photoPick(x) {
     return `<div class="pick"><span id="f-prev">${photo({ name: '还没有照片', photo: x.photo })}</span><div class="stack" style="gap:8px"><span class="btn file">${icon('camera')}拍照<input type="file" accept="image/*" capture="environment" data-shot aria-label="拍照"></span><span class="btn file">${icon('image')}从相册选<input type="file" accept="image/*" data-shot aria-label="从相册选"></span><button type="button" class="bare" id="f-nophoto" ${x.photo ? '' : 'hidden'}>去掉照片</button></div></div>`;
   }
@@ -219,7 +219,7 @@
     $$('[data-shot]', d).forEach(inp => inp.addEventListener('change', async () => {
       const f = inp.files[0]; inp.value = ''; if (!f) return;
       try { const url = await toData(await shrink(f)); got.data = url; got.drop = false; $('#f-prev', d).innerHTML = `<span class="ph"><img src="${url}" alt="选好的照片"></span>`; $('#f-nophoto', d).hidden = false; touch(); }
-      catch { toast('这张图打不开，换一张试试。'); }
+      catch { toast('这张图打不开，换一张试试。'); } finally { if (native) native.photoDone(); }
     }));
     $('#f-nophoto', d).onclick = () => { got.data = ''; got.drop = true; $('#f-prev', d).innerHTML = photo({ name: '还没有照片' }); $('#f-nophoto', d).hidden = true; touch(); };
   }
@@ -358,20 +358,20 @@
         d.addEventListener('input', ev => ev.stopPropagation(), true);
         $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v));
       });
-    if (v === 'undo') return undo(n.id);
+    if (v === 'undo') return undo(n.id, e.id);
     if (v) { const y = copy(itemOf(n.id)); y.rebuy = v; await commit(y); if (v === 'want') toast('放进“该买了”了。'); }
     render();
   }
-  async function undo(id) { const y = copy(itemOf(id)); L.undoFinish(y); await commit(y); render(); toast('撤销了，猫又叼回来了。'); }
+  async function undo(id, log) { const y = copy(itemOf(id)); L.undoFinish(y, log); await commit(y); render(); toast('撤销了，猫又叼回来了。'); }
 
   /* ---------- backup ---------- */
   async function exportAll() {
     const photos = []; for (const p of await DB.all('photos')) if (p.buf) photos.push({ id: p.id, data: bytesToData(p) });
     const { theme, cat, low, exp } = state.set;
-    const blob = new Blob([JSON.stringify({ app: 'home-stash', version: 1, exported: L.today(), settings: { theme, cat, low, exp }, boxes: state.boxes, items: state.items, photos })], { type: 'application/json' });
+    const text = JSON.stringify({ app: 'home-stash', version: 1, exported: L.today(), settings: { theme, cat, low, exp }, boxes: state.boxes, items: state.items, photos }), blob = native ? null : new Blob([text], { type: 'application/json' });
     const filename = `maoshouzhe-${L.today()}.json`;
     if (native) {
-      const text = await blob.text(); native.backupStart();
+      native.backupStart();
       for (let i = 0; i < text.length; i += 500000) native.backupPart(text.slice(i, i + 500000));
       const ok = await new Promise(r => { window.appSaved = r; native.backupSave(filename); });
       if (!ok) { toast('没有保存文件。'); return; }
@@ -388,12 +388,13 @@
     const how = await ask('导入这个备份？', `里面有${b.boxes.length}个盒子、${b.items.length}件东西、${b.photos.length}张照片${b.exported ? `，${showDate(b.exported)}导出` : ''}。你现在有${mine}件自己的东西。`, [['merge', '合并，两边都留着'], ['replace', '用备份替换现在的全部'], ['', '取消']]);
     if (!how) return;
     if (how === 'replace' && mine && !await ask('现在的东西会被换掉', `你现在的${mine}件东西和照片会删掉，换成备份里的。`, [['y', '替换'], ['', '取消']])) return;
-    const photos = b.photos.map(p => dataToPhoto(p.id, p.data));
+    const m = how === 'merge' ? L.merge(state, b, uid) : b, photos = m.photos.map(p => dataToPhoto(p.id, p.data));
     await DB.write(s => {
       if (how === 'replace') { s.boxes.clear(); s.items.clear(); s.photos.clear(); Object.assign(state.set, b.settings); s.meta.put(state.set); }
-      b.boxes.forEach(x => s.boxes.put(x)); b.items.forEach(x => s.items.put(x)); photos.forEach(x => s.photos.put(x));
+      if (m.dropPhotos) m.dropPhotos.forEach(k => s.photos.delete(k));
+      m.boxes.forEach(x => s.boxes.put(x)); m.items.forEach(x => s.items.put(x)); photos.forEach(x => s.photos.put(x));
     });
-    [...urls.keys()].forEach(dropUrl); await load(); applyLook(); go('home'); render(); toast(`导入好了，${b.items.length}件东西。`);
+    [...urls.keys()].forEach(dropUrl); await load(); applyLook(); go('home'); render(); toast(how === 'merge' && !m.items.length ? '备份里的东西这里都有了。' : `导入好了，${m.items.length}件东西。${m.both ? `${m.both}件两边不一样，都留着了。` : ''}`);
   }
 
   /* ---------- taps ---------- */
@@ -427,7 +428,7 @@
     async restock({ id }) {
       const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate><div class="two">${stepper('r-qty', '买了几份', 1)}${inp('r-price', '价格（元，可不填）', '', 'inputmode="decimal" autocomplete="off"')}</div><div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
         (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
-      if (!r) return; const n = copy(x); n.qty += r.qty; if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
+      if (!r) return; const n = copy(x); n.qty = Math.min(9999, n.qty + r.qty); if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commitOwn(n); render(); toast(`放好了，现在有${n.qty}份。`);
     },
     async manual({ id }) {
       const x = itemOf(id), v = await sheet('大约哪天用完？', `<form class="stack">${inp('m-date', '日期', x.manualDate || L.addDays(L.today(), 30), 'type="date"')}<button class="solid big wide">记下</button>${x.manualDate ? '<button type="button" class="wide" id="m-no">不用提醒</button>' : ''}</form>`, (d, close) => { $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#m-date', d).value; if (L.isDate(t)) close(t); }; const n = $('#m-no', d); if (n) n.onclick = () => close('none'); });
@@ -471,7 +472,7 @@
   document.addEventListener('click', async e => {
     const g = e.target.closest('[data-go]'); if (g) { location.hash = g.dataset.go; history.replaceState({ inner: true }, ''); return; }
     const b = e.target.closest('#view [data-act], #dock [data-act]'); if (!b || running) return;
-    running = true; try { await guard(A[b.dataset.act])(b.dataset); } finally { running = false; setTimeout(openShare, 80); }
+    running = true; try { await guard(A[b.dataset.act])(b.dataset); } finally { running = false; setTimeout(openShare); }
   });
   view.addEventListener('change', guard(async e => {
     const t = e.target;
@@ -484,7 +485,7 @@
   let shareText = '', ready = false;
   function syncNative() { if (native) native.setReminders(JSON.stringify(L.reminders(state.items, L.today(), lead()))); }
   async function openShare() {
-    if (!ready || !shareText || running || $('dialog[open]')) return;
+    if (!ready || !shareText || running || moving || $('dialog[open]')) return;
     const t = shareText; shareText = ''; running = true;
     try { const n = await linkForm(null, null, L.parseShare(t)); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } finally { running = false; }
   }
