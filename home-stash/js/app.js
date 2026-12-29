@@ -170,6 +170,8 @@
     dock.hidden = p === 'item';
     dock.innerHTML = tab('home', 'box', '盒子') + `<button class="solid add" data-act="add" ${p === 'box' ? `data-box="${id}"` : ''}>${icon('plus')}收进来</button>` + tab('remind', 'bell', '提醒', n ? `<em aria-label="${n}件">${n}</em>` : '') + tab('set', 'gear', '设置');
     fillPhotos(view);
+    // On the input itself: the page may be drawn again while the file picker is open, and a removed input's event reaches no parent
+    const file = $('#importFile'); if (file) file.onchange = guard(async () => { const f = file.files[0]; file.value = ''; if (f) await importFile(f); });
     syncNative();
     if (shown !== key) { scrollTo(0, p === 'item' ? 0 : scrolls[key] || 0); shown = key; }
   }
@@ -475,7 +477,6 @@
     const t = e.target;
     if (t.id === 'low' || t.id === 'exp') { state.set[t.id] = Number(t.value); await saveSet(); render(); }
     if (t.id === 'hour') native.setNotify(true, Number(t.value));
-    if (t.id === 'importFile') { const f = t.files[0]; t.value = ''; if (f) await importFile(f); }
   }));
 
   /* ---------- Android app ---------- */
