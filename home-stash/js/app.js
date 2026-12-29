@@ -10,6 +10,8 @@
   const LOOKS = { cream: ['米白', '#f6eedc'], pink: ['浅粉', '#f9dcdc'], matcha: ['抹茶绿', '#d3dfb4'] };
   const CATS = { b: '叼瓶猫', a: '纸箱猫', c: '罐装猫', d: '打勾猫' };
   const state = { boxes: [], items: [], set: { id: 'settings', theme: 'cream', cat: 'b', low: 7, exp: 14 } };
+  const copy = o => JSON.parse(JSON.stringify(o));
+  const native = window.MaoNative;   // only inside the Android app
   const inFrame = window.top !== window;
   let dl; const downloads = () => dl || (dl = window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : null);
 
@@ -54,7 +56,7 @@
       };
       d.addEventListener('cancel', e => { if (e.target === d && dirty) { e.preventDefault(); leave(); } });
       d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) leave(); });
-      d.addEventListener('close', e => { if (e.target !== d) return; if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); });
+      d.addEventListener('close', e => { if (e.target !== d) return; if ($('#toast', d)) document.body.append($('#toast')); d.remove(); done(result); setTimeout(openShare, 80); });
       setup && setup(d, close, () => { dirty = true; });
       fillPhotos(d); d.showModal();
       const h = $('h2', d); h.tabIndex = -1; h.style.outline = 'none'; h.focus();   // no keyboard popping up by itself
@@ -140,7 +142,7 @@
       return xs.length ? `<h2 style="margin:22px 0 10px">${t}</h2><div class="list">${xs.map(p => row(p[0], true)).join('')}</div>` : '';
     }).join('');
     view.innerHTML = `<h1>提醒</h1>${html || `<div class="empty">${svg('walk0_' + state.set.cat, '30 0 600 470')}<h2>没事，猫去巡逻了</h2><p class="soft">有东西快用完或快过期时，会出现在这里。</p></div>`}
-      <p class="soft" style="margin-top:22px">提前${state.set.low}天提醒快用完，提前${state.set.exp}天提醒快过期。可以在设置里改。</p>`;
+      <p class="soft" style="margin-top:22px">提前${state.set.low}天提醒快用完，提前${state.set.exp}天提醒快过期。可以在设置里改。</p>${native && !notifyOn() ? `<button class="wide" style="margin-top:12px" data-act="notifyOn">${icon('bell')}打开手机通知</button>` : ''}`;
   }
   const opts = (list, v) => list.map(n => `<option value="${n}" ${n === v ? 'selected' : ''}>提前${n}天</option>`).join('');
   function pageSet() {
@@ -148,7 +150,8 @@
     view.innerHTML = `<h1>设置</h1>${rule()}<h2 style="margin-bottom:10px">颜色</h2><div class="looks">${Object.entries(LOOKS).map(([k, v]) => `<button data-act="look" data-v="${k}" aria-pressed="${k === s.theme}"><i style="background:${v[1]}"></i>${v[0]}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">管家</h2><div class="cats">${Object.entries(CATS).map(([k, n]) => `<button data-act="cat" data-v="${k}" aria-pressed="${k === s.cat}">${svg('big_' + k, '-10 -10 532 532')}${n}</button>`).join('')}</div>
       ${rule()}<h2 style="margin-bottom:10px">提醒</h2><div class="two"><label>快用完<select id="low">${opts(withCur([3, 7, 14, 30], s.low), s.low)}</select></label><label>快过期<select id="exp">${opts(withCur([3, 7, 14, 30, 60], s.exp), s.exp)}</select></label></div>
-      ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
+      ${native ? `<div class="stack" style="margin-top:12px">${notifyOn() ? `<label>每天几点提醒<select id="hour">${[7, 8, 9, 12, 18, 20, 21].map(n => `<option value="${n}" ${n === native.notifyHour() ? 'selected' : ''}>${n}点左右</option>`).join('')}</select></label><button class="wide" data-act="notifyTest">${icon('bell')}发一条试试</button><button class="wide" data-act="notifyOff">关掉手机通知</button>` : `<button class="wide solid" data-act="notifyOn">${icon('bell')}打开手机通知</button><p class="soft">不打开 app 也能收到提醒，一天最多一条。</p>`}</div>` : ''}
+      ${rule()}<h2 style="margin-bottom:10px">备份</h2><p class="soft" style="margin-bottom:12px">${native ? '东西和照片只存在这台手机里。卸载或换手机前，先导出一份。' : '东西和照片只存在这台设备的浏览器里。清除浏览数据或换手机前，先导出一份。'}</p><div class="stack"><button class="wide" data-act="export">${icon('down')}导出备份（含照片）</button><span class="btn wide file">${icon('up')}导入备份<input type="file" id="importFile" aria-label="选择备份文件"></span></div><p class="soft" style="margin-top:10px">${s.backup ? `上次导出：${showDate(s.backup)}` : '还没有导出过。'}</p>
       ${state.items.some(x => x.demo) || state.boxes.some(b => b.demo) ? `${rule()}<button class="wide" data-act="clearDemo">${icon('trash')}清空示例</button>` : ''}
       <p class="soft" style="margin-top:26px">没有账号，没有广告，没有统计。猫也不会说出去。<br>标题字体：小赖字体（SIL OFL 1.1）</p>`;
   }
@@ -167,6 +170,7 @@
     dock.hidden = p === 'item';
     dock.innerHTML = tab('home', 'box', '盒子') + `<button class="solid add" data-act="add" ${p === 'box' ? `data-box="${id}"` : ''}>${icon('plus')}收进来</button>` + tab('remind', 'bell', '提醒', n ? `<em aria-label="${n}件">${n}</em>` : '') + tab('set', 'gear', '设置');
     fillPhotos(view);
+    syncNative();
     if (shown !== key) { scrollTo(0, p === 'item' ? 0 : scrolls[key] || 0); shown = key; }
   }
   addEventListener('scroll', () => { render.y = scrollY; }, { passive: true });
@@ -178,6 +182,7 @@
     const r = document.documentElement; r.dataset.look = state.set.theme;
     $('meta[name=theme-color]').content = LOOKS[state.set.theme][1];
     $('link[rel=icon]').href = $('link[rel=apple-touch-icon]').href = `icons/${state.set.cat}-192.png`;
+    if (native) native.setLook(LOOKS[state.set.theme][1], state.set.cat);
     const m = $('link[rel=manifest]'); if (m) m.href = `app-${state.set.cat}.webmanifest`;
   }
 
@@ -242,7 +247,7 @@
         busy = true;
         try {
           const boxId = await needBox(d); if (!boxId) return;
-          const n = structuredClone(x), old = x.photo;
+          const n = copy(x), old = x.photo;
           Object.assign(n, { name, qty, price, boxId, place: v('f-place'), spec: v('f-spec'), buyDate: v('f-buy'), startDate: v('f-start'), expDate: v('f-exp'), demo: false });
           if (n.qty > 0 && x.qty === 0) n.rebuy = '';
           if (got.data) n.photo = uid(); else if (got.drop) n.photo = '';
@@ -269,8 +274,8 @@
     d.addEventListener('input', f); d.addEventListener('change', f); f();
   }
   const pasteBox = `<label>把分享文字粘贴到这里<textarea id="p-text" placeholder="在购物 app 里点“分享”，再点“复制链接”，然后长按这里粘贴"></textarea></label>`;
-  const clip = navigator.clipboard && navigator.clipboard.readText && !inFrame;
-  function bindClip(d, f) { const b = $('#p-clip', d); if (b) b.onclick = async () => { try { const t = await navigator.clipboard.readText(); if (!t.trim()) return toast('剪贴板是空的。'); $('#p-text', d).value = t; f(); } catch { toast('浏览器没让读剪贴板，长按输入框粘贴就行。'); } }; }
+  const clip = native || navigator.clipboard && navigator.clipboard.readText && !inFrame;
+  function bindClip(d, f) { const b = $('#p-clip', d); if (b) b.onclick = async () => { try { const t = native ? native.clipboard() : await navigator.clipboard.readText(); if (!t.trim()) return toast('剪贴板是空的。'); $('#p-text', d).value = t; f(); } catch { toast('浏览器没让读剪贴板，长按输入框粘贴就行。'); } }; }
 
   // item: add to it. No item: the user picks an existing one or creates one.
   async function linkForm(item, l, p) {
@@ -294,7 +299,7 @@
         try {
           let x = item || sel && itemOf(sel.value);
           if (!x) { const boxId = await needBox(d); if (!boxId) return; x = blank({ name: v('l-name'), boxId, qty: 0, rebuy: 'want' }); }
-          const n = structuredClone(x), data = { platform: v('l-plat'), title: v('l-title'), url };
+          const n = copy(x), data = { platform: v('l-plat'), title: v('l-title'), url };
           if (l) { const t = n.links.find(y => y.id === l.id); Object.assign(t, data); t.history[t.history.length - 1] = { ...rec, date: L.latest(l).date }; }
           else n.links.push({ id: uid(), ...data, history: [rec] });
           await commit(n); close(n);
@@ -341,19 +346,19 @@
     d.close(); d.remove();
   }
   async function used(x) {
-    const n = structuredClone(x), e = L.finish(n, L.today(), uid()); await commit(n);
+    const n = copy(x), e = L.finish(n, L.today(), uid()); await commit(n);
     await carry(n); render();
     const v = await sheet(n.qty ? `还剩${n.qty}份` : '最后一份用完了', `<p style="font-size:18px">记下了。要回购吗？</p><div class="stack" style="margin-top:14px"><button class="solid big wide" data-v="want">要，提醒我买</button><button class="big wide" data-v="no">先不买</button><label>用完的日期<input type="date" id="u-date" value="${e.date}" max="${L.today()}"></label><button class="wide" data-v="undo">${icon('undo')}点错了，撤销</button></div>`,
       (d, close) => {
-        $('#u-date', d).addEventListener('change', guard(async ev => { const t = ev.target.value, y = structuredClone(itemOf(n.id)); if (!L.isDate(t) || t > L.today()) { ev.target.value = L.today(); toast('日期不能晚于今天。'); } L.moveFinish(y, y.log[y.log.length - 1], ev.target.value); await commit(y); }));
+        $('#u-date', d).addEventListener('change', guard(async ev => { const t = ev.target.value, y = copy(itemOf(n.id)); if (!L.isDate(t) || t > L.today()) { ev.target.value = L.today(); toast('日期不能晚于今天。'); } L.moveFinish(y, y.log[y.log.length - 1], ev.target.value); await commit(y); }));
         d.addEventListener('input', ev => ev.stopPropagation(), true);
         $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v));
       });
     if (v === 'undo') return undo(n.id);
-    if (v) { const y = structuredClone(itemOf(n.id)); y.rebuy = v; await commit(y); if (v === 'want') toast('放进“该买了”了。'); }
+    if (v) { const y = copy(itemOf(n.id)); y.rebuy = v; await commit(y); if (v === 'want') toast('放进“该买了”了。'); }
     render();
   }
-  async function undo(id) { const y = structuredClone(itemOf(id)); L.undoFinish(y); await commit(y); render(); toast('撤销了，猫又叼回来了。'); }
+  async function undo(id) { const y = copy(itemOf(id)); L.undoFinish(y); await commit(y); render(); toast('撤销了，猫又叼回来了。'); }
 
   /* ---------- backup ---------- */
   async function exportAll() {
@@ -361,7 +366,12 @@
     const { theme, cat, low, exp } = state.set;
     const blob = new Blob([JSON.stringify({ app: 'home-stash', version: 1, exported: L.today(), settings: { theme, cat, low, exp }, boxes: state.boxes, items: state.items, photos })], { type: 'application/json' });
     const filename = `maoshouzhe-${L.today()}.json`;
-    if (downloads() || inFrame) {
+    if (native) {
+      const text = await blob.text(); native.backupStart();
+      for (let i = 0; i < text.length; i += 500000) native.backupPart(text.slice(i, i + 500000));
+      const ok = await new Promise(r => { window.appSaved = r; native.backupSave(filename); });
+      if (!ok) { toast('没有保存文件。'); return; }
+    } else if (downloads() || inFrame) {
       const api = downloads() && await Promise.race([downloads(), new Promise(r => setTimeout(r, 6000, null))]);
       if (!api) { await ask('这个页面不能存文件', '试用链接在你这里不允许保存文件。用正式网址打开的版本可以导出。', [['', '知道了']]); return; }
       try { await api.save({ filename, data: blob }); } catch (e) { console.warn(e); toast('没有保存文件。'); return; }
@@ -409,34 +419,41 @@
     async edit({ id }) { if (await itemForm(itemOf(id))) { render(); toast('改好了。'); } },
     async del({ id }) { const x = itemOf(id); if (!await ask(`删除“${x.name}”？`, '照片、链接和用完记录会一起删掉，不能恢复。', [['y', '删除'], ['', '取消']])) return; await DB.write(s => removeItems(s, [x])); forget([x]); history.replaceState(null, '', '#box-' + x.boxId); render(); toast('删掉了。'); },
     used: ({ id }) => used(itemOf(id)), undo: ({ id }) => undo(id),
-    async noBuy({ id }) { const n = structuredClone(itemOf(id)); n.rebuy = 'no'; await commit(n); render(); },
+    async noBuy({ id }) { const n = copy(itemOf(id)); n.rebuy = 'no'; await commit(n); render(); },
     async restock({ id }) {
       const x = itemOf(id), r = await sheet('买回来了', `<form class="stack" novalidate><div class="two">${stepper('r-qty', '买了几份', 1)}${inp('r-price', '价格（元，可不填）', '', 'inputmode="decimal" autocomplete="off"')}</div><div class="two">${inp('r-buy', '购买日', L.today(), 'type="date"')}${inp('r-start', '开始使用日', x.qty ? x.startDate : L.today(), 'type="date"')}</div>${inp('r-exp', '新的到期日（可不填）', x.qty ? x.expDate : '', 'type="date"')}<p class="err" id="e-r" role="alert"></p><button class="solid big wide">放回盒子</button></form>`,
         (d, close) => { bindStep(d); $('form', d).onsubmit = e => { e.preventDefault(); const v = i => $('#' + i, d).value.trim(), qty = intOf(v('r-qty')), price = v('r-price') ? L.parsePrice(v('r-price')) : null; const bad = !qty ? '至少买一份吧。' : v('r-price') && price == null ? '价格要填数字，比如 39.9。' : ''; $('#e-r', d).textContent = bad; if (!bad) close({ qty, price, buyDate: v('r-buy'), startDate: v('r-start'), expDate: v('r-exp') }); }; });
-      if (!r) return; const n = structuredClone(x); n.qty += r.qty; if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commit(n); render(); toast(`放好了，现在有${n.qty}份。`);
+      if (!r) return; const n = copy(x); n.qty += r.qty; if (r.price != null) n.price = r.price; Object.assign(n, { buyDate: r.buyDate, startDate: r.startDate, expDate: r.expDate, rebuy: '' }); await commit(n); render(); toast(`放好了，现在有${n.qty}份。`);
     },
     async manual({ id }) {
       const x = itemOf(id), v = await sheet('大约哪天用完？', `<form class="stack">${inp('m-date', '日期', x.manualDate || L.addDays(L.today(), 30), 'type="date"')}<button class="solid big wide">记下</button>${x.manualDate ? '<button type="button" class="wide" id="m-no">不用提醒</button>' : ''}</form>`, (d, close) => { $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#m-date', d).value; if (L.isDate(t)) close(t); }; const n = $('#m-no', d); if (n) n.onclick = () => close('none'); });
-      if (!v) return; const n = structuredClone(x); n.manualDate = v === 'none' ? '' : v; await commit(n); render();
+      if (!v) return; const n = copy(x); n.manualDate = v === 'none' ? '' : v; await commit(n); render();
     },
     async moveLog({ id, log }) {
       const v = await sheet('哪天用完的？', `<form class="stack">${inp('g-date', '日期', itemOf(id).log.find(e => e.id === log).date, `type="date" max="${L.today()}"`)}<p class="err" id="e-g" role="alert"></p><button class="solid big wide">保存</button></form>`, (d, close) => { $('form', d).noValidate = true; $('form', d).onsubmit = e => { e.preventDefault(); const t = $('#g-date', d).value; if (!L.isDate(t) || t > L.today()) { $('#e-g', d).textContent = '日期不能晚于今天。'; return; } close(t); }; });
-      if (!v) return; const n = structuredClone(itemOf(id)); L.moveFinish(n, n.log.find(e => e.id === log), v); await commit(n); render();
+      if (!v) return; const n = copy(itemOf(id)); L.moveFinish(n, n.log.find(e => e.id === log), v); await commit(n); render();
     },
     async addLink({ id }) { const x = itemOf(id), p = await pasteSheet(x); if (p && await linkForm(x, null, p === 'hand' ? null : p)) { render(); toast('链接存好了。'); } },
     async newPrice({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), h = L.latest(l);
       const r = await sheet('现在多少钱？', `<form class="stack" novalidate><p class="soft">上次 ${showDate(h.date)}：${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</p>${priceFields({ ...h, total: '' })}<p class="err" id="e-n" role="alert"></p><button class="solid big wide">记下新价格</button></form>`, (d, close) => { bindPrice(d); $('form', d).onsubmit = e => { e.preventDefault(); const { rec, bad } = readPrice(d); $('#e-n', d).textContent = bad; if (!bad) close(rec); }; });
-      if (!r) return; const n = structuredClone(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commit(n); render(); const t = L.trend(k); toast({ up: '涨价了，猫皱了皱眉。', down: '降价了，猫点了点头。', same: '价格没变。', na: '记下了。' }[t.dir]);
+      if (!r) return; const n = copy(itemOf(id)), k = n.links.find(y => y.id === link); k.history.push(r); await commit(n); render(); const t = L.trend(k); toast({ up: '涨价了，猫皱了皱眉。', down: '降价了，猫点了点头。', same: '价格没变。', na: '记下了。' }[t.dir]);
     },
     async linkMore({ id, link }) {
       const l = itemOf(id).links.find(y => y.id === link), hs = l.history;
       const v = await sheet('价格记录', `<ul class="hist num">${hs.map((h, i) => { const u = L.unitPrice(h); return `<li><span>${showDate(h.date)}<br><span class="soft">${L.money(h.total)}${h.amount ? `，${h.amount} ${h.unit}` : ''}</span></span><span style="text-align:right"><b>${u ? L.money(u.value) + '/' + u.per : ''}</b><br>${i ? trendText(L.change(hs[i - 1], h)) : '<span class="soft">第一次记</span>'}</span></li>`; }).reverse().join('')}</ul><div class="stack" style="margin-top:14px"><button class="wide" data-v="edit">${icon('pencil')}编辑链接</button><button class="wide" data-v="del">${icon('trash')}删除链接</button></div>`, (d, close) => $$('[data-v]', d).forEach(b => b.onclick = () => close(b.dataset.v)));
       if (v === 'edit' && await linkForm(itemOf(id), l)) render();
-      if (v === 'del' && await ask('删除这个链接？', '价格记录会一起删掉。', [['y', '删除'], ['', '取消']])) { const n = structuredClone(itemOf(id)); n.links = n.links.filter(y => y.id !== link); await commit(n); render(); }
+      if (v === 'del' && await ask('删除这个链接？', '价格记录会一起删掉。', [['y', '删除'], ['', '取消']])) { const n = copy(itemOf(id)); n.links = n.links.filter(y => y.id !== link); await commit(n); render(); }
     },
     async look({ v }) { state.set.theme = v; applyLook(); await saveSet(); render(); },
     async cat({ v }) { state.set.cat = v; lineNo = 0; applyLook(); await saveSet(); render(); },
+    async notifyOn() {
+      const ok = await new Promise(r => { window.appPermission = r; native.askNotify(); });
+      if (ok) { native.setNotify(true, native.notifyHour()); render(); toast('打开了，猫会记得叫你。'); }
+      else if (await ask('手机没有允许通知', '要在系统设置里允许“猫收着”发通知。', [['y', '去系统设置'], ['', '先算了']])) native.openNotifySettings();
+    },
+    notifyOff() { native.setNotify(false, native.notifyHour()); render(); toast('关掉了。'); },
+    notifyTest() { native.testNotify(); toast('发出去了，看看通知栏。'); },
     export: exportAll,
     async clearDemo() {
       const xs = state.items.filter(x => x.demo), rest = state.items.filter(x => !x.demo), bs = state.boxes.filter(b => b.demo && !rest.some(x => x.boxId === b.id));
@@ -450,13 +467,35 @@
   document.addEventListener('click', async e => {
     const g = e.target.closest('[data-go]'); if (g) { location.hash = g.dataset.go; history.replaceState({ inner: true }, ''); return; }
     const b = e.target.closest('#view [data-act], #dock [data-act]'); if (!b || running) return;
-    running = true; try { await guard(A[b.dataset.act])(b.dataset); } finally { running = false; }
+    running = true; try { await guard(A[b.dataset.act])(b.dataset); } finally { running = false; setTimeout(openShare, 80); }
   });
   view.addEventListener('change', guard(async e => {
     const t = e.target;
     if (t.id === 'low' || t.id === 'exp') { state.set[t.id] = Number(t.value); await saveSet(); render(); }
+    if (t.id === 'hour') native.setNotify(true, Number(t.value));
     if (t.id === 'importFile') { const f = t.files[0]; t.value = ''; if (f) await importFile(f); }
   }));
+
+  /* ---------- Android app ---------- */
+  const notifyOn = () => native.notifyOn();
+  let shareText = '', ready = false;
+  function syncNative() { if (native) native.setReminders(JSON.stringify(L.reminders(state.items, L.today(), lead()))); }
+  async function openShare() {
+    if (!ready || !shareText || running || $('dialog[open]')) return;
+    const t = shareText; shareText = ''; running = true;
+    try { const n = await linkForm(null, null, L.parseShare(t)); if (n) { render(); go('item-' + n.id); toast('存好了。'); } } finally { running = false; }
+  }
+  window.appShare = t => { shareText = String(t); openShare(); };
+  window.appResume = () => { if (ready && !$('dialog[open]')) render(); };
+  // The back key: closes a sheet, else goes up, else (false) leaves the app
+  window.appBack = () => {
+    const d = $$('dialog[open]').pop();
+    if (d) { ($('[data-x]', d) || d).click(); return true; }
+    const p = route()[0];
+    if (p === 'home' || !ready) return false;
+    if (p === 'box' || p === 'item') A.back(); else go('home');
+    return true;
+  };
 
   /* ---------- start ---------- */
   async function load() {
@@ -485,7 +524,7 @@
   (async () => {
     try { await DB.open(); if (await load()) await mend(); else await seed(); }
     catch (e) { console.error(e); view.innerHTML = `<div class="empty">${svg('peek_b')}<h2>这里存不了东西</h2><p>这个浏览器不让网页保存数据。请关掉无痕模式，或者换成 Chrome 打开。</p></div>`; return; }
-    applyLook(); render(); downloads();
-    if ('serviceWorker' in navigator && !inFrame && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+    applyLook(); render(); downloads(); ready = true; openShare();
+    if ('serviceWorker' in navigator && !inFrame && !native && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 })();

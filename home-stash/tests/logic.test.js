@@ -86,6 +86,10 @@ test('alerts', () => {
   eq(t({ manualDate: '2026-01-17' }), ['low']); eq(t({ manualDate: '2026-01-18' }), []); eq(t({ manualDate: '2026-01-01' }), ['low']);
   eq(t({ qty: 0, expDate: '2026-01-01' }), ['out']); eq(t({ qty: 0, rebuy: 'want' }), ['buy']); eq(t({ qty: 0, rebuy: 'no' }), []);
 });
+test('reminders for system notifications', () => {
+  const r = L.reminders([item({ id: 'a', name: '牛奶', expDate: '2026-01-20' }), item({ id: 'b', name: '米', manualDate: '2026-01-12' }), item({ id: 'c', name: '盐', manualDate: '2026-02-12' }), item({ id: 'd', name: '例', demo: true, expDate: '2026-03-01' }), item({ id: 'e', name: '无', qty: 0, expDate: '2026-03-01' })], '2026-01-10', { low: 7, exp: 14 });
+  eq(r.map(x => [x.date, x.text]), [['2026-01-20', '牛奶今天到期'], ['2026-02-05', '盐快用完了，大约2月12日']]);
+});
 test('links: only web addresses', () => eq(['javascript:alert(1)', 'example.com/a', 'https://a.cn/x', 'data:text/html,x', '随便'].map(L.safeUrl), ['', 'https://example.com/a', 'https://a.cn/x', '', '']));
 test('backup: junk refused, dangerous fields dropped', () => {
   throws(() => L.readBackup('hi')); throws(() => L.readBackup('{}')); throws(() => L.readBackup('{"app":"home-stash","version":9,"boxes":[],"items":[]}'));

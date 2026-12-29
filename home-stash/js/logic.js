@@ -189,6 +189,19 @@
     return a;
   }
 
+  // What a system notification may say from today on; earlier dates already show inside the app
+  function reminders(items, now, lead) {
+    const out = [], md = s => `${+s.slice(5, 7)}月${+s.slice(8)}日`;
+    const add = (x, type, when, text) => { if (when >= now) out.push({ key: `${type}:${x.id}:${when}`, item: x.id, date: when, text }); };
+    for (const x of items) {
+      if (x.demo || x.qty <= 0) continue;
+      const p = predict(x);
+      if (p) add(x, 'low', addDays(p.out, -lead.low), `${x.name}快用完了，大约${md(p.out)}`);
+      if (x.expDate) { add(x, 'exp', addDays(x.expDate, -lead.exp), `${x.name}快过期了，${md(x.expDate)}到期`); if (lead.exp) add(x, 'end', x.expDate, `${x.name}今天到期`); }
+    }
+    return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+
   function finish(item, date, id) {
     const e = { id, date, start: item.startDate && item.startDate <= date ? item.startDate : '', was: { startDate: item.startDate, rebuy: item.rebuy, manualDate: item.manualDate } };
     item.qty = Math.max(0, item.qty - 1);
@@ -249,7 +262,7 @@
     return { boxes, items, photos, settings: { theme: ['cream', 'pink', 'matcha'].includes(s.theme) ? s.theme : 'cream', cat: ['a', 'b', 'c', 'd'].includes(s.cat) ? s.cat : 'b', low: num(s.low, 7), exp: num(s.exp, 14) }, exported: date(j.exported) };
   }
 
-  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, finish, undoFinish, moveFinish, readBackup };
+  const api = { today, isDate, addDays, daysBetween, UNITS, parseAmount, parsePrice, findAmount, unitPrice, latest, compare, change, trend, money, safeUrl, parseShare, usagePace, predict, alerts, reminders, finish, undoFinish, moveFinish, readBackup };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

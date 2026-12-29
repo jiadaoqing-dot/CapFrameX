@@ -107,6 +107,19 @@ let fails = 0;
       await h.p.reload(); await h.p.waitForSelector('.bx'); await h.go('box-demo-box1'); await h.p.waitForFunction(() => document.querySelectorAll('.it img').length === 4 && [...document.querySelectorAll('.it img')].every(i => i.naturalWidth));
       assert.equal(await h.p.evaluate(() => DB.all('photos').then(a => a.filter(p => p.buf).length)), 9); assert.equal(await h.txt('.it .ph.no'), '读不出');
     }),
+    T('Android app: share, back, notifications, backup, clipboard', async h => {
+      await h.p.addInitScript(() => { const n = window.N = { on: false, h: 9, parts: '', list: [], ok: false }; window.MaoNative = { clipboard: () => '「纸巾 100抽*10包」 https://3.cn/abc ¥20', backupStart() { n.parts = ''; }, backupPart(s) { n.parts += s; }, backupSave(f) { n.file = f; setTimeout(() => appSaved(true), 50); }, setReminders(j) { n.list = JSON.parse(j); }, notifyOn: () => n.on, notifyHour: () => n.h, setNotify(o, t) { n.on = o; n.h = t; }, askNotify() { setTimeout(() => appPermission(n.ok), 20); }, openNotifySettings() { n.settings = true; }, testNotify() { n.test = true; }, setLook(c, k) { n.look = c + k; } }; });
+      await h.p.reload(); await h.p.waitForSelector('.bx'); const N = k => h.p.evaluate(k => N[k], k), back = () => h.p.evaluate(() => appBack()), gone = () => h.p.waitForFunction(() => !document.querySelector('dialog'));
+      assert.deepEqual([await N('list'), await N('look'), await back()], [[], '#f6eedcb', false]);
+      await h.tap('.bx'); await h.p.waitForSelector('.list'); assert.equal(await back(), true); await h.p.waitForSelector('.bx'); await h.go('set'); assert.equal(await back(), true); await h.p.waitForSelector('.bx');
+      await h.btn('收进来'); await h.p.waitForSelector('dialog'); assert.equal(await back(), true); await gone();
+      await h.btn('收进来'); await h.btn('自己填'); await h.p.fill('#f-name', '药'); await h.p.fill('#f-exp', L.addDays(L.today(), 40)); assert.equal(await back(), true); await h.has('刚填的内容不要了吗'); await h.p.evaluate(() => appShare('【京东】https://3.cn/x 「垃圾袋 30只*5卷」¥15')); assert.equal(await back(), true); await h.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1); await h.btn('收好');
+      await h.p.waitForSelector('#l-name'); assert.equal(await h.p.inputValue('#l-name'), '垃圾袋 30只*5卷'); assert.equal(await h.p.inputValue('#l-total'), '15'); await h.btn('保存'); await h.has('垃圾袋 30只*5卷');
+      assert.deepEqual((await N('list')).map(x => [x.date, x.text.slice(0, 5)]), [[L.addDays(L.today(), 26), '药快过期了'], [L.addDays(L.today(), 40), '药今天到期']]);
+      await h.go('set'); await h.btn('打开手机通知'); await h.has('手机没有允许通知'); await h.btn('去系统设置'); await gone(); assert.equal(await N('settings'), true); await h.p.evaluate(() => { N.ok = true; }); await h.btn('打开手机通知'); await h.btn('发一条试试'); await h.p.waitForFunction(() => N.test); await h.p.selectOption('#hour', '20'); assert.deepEqual([await N('on'), await N('h')], [true, 20]); await h.shot('native-set');
+      await h.btn('导出备份'); await h.has('备份导出了'); assert.equal(L.readBackup(await N('parts')).items.length, 10);
+      await h.btn('收进来'); await h.btn('粘贴购物分享'); await h.tap('#p-clip'); await h.p.waitForSelector('#l-name'); assert.equal(await h.p.inputValue('#l-name'), '纸巾 100抽*10包');
+    }),
     T('back key', async h => { await h.tap('.bx'); await h.tap('.it'); await h.p.waitForSelector('.act'); await h.btn('返回'); await h.p.waitForSelector('.list'); await h.btn('返回'); await h.p.waitForSelector('.bx'); await h.go('item-demo-i1'); await h.p.reload(); await h.p.waitForSelector('.act'); await h.p.goBack(); await h.p.waitForSelector('.bx'); })
   ]);
   await T('works without a network', async h => {
