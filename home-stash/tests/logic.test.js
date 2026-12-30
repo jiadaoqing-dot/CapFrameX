@@ -78,6 +78,18 @@ test('finish and undo', () => {
   x.rebuy = 'want'; L.undoFinish(x); eq(x, before);
   L.finish(x, '2026-01-20', '1'); x.qty = 5; x.startDate = '2026-01-25'; L.undoFinish(x); eq(pick(x, 'qty', 'startDate'), [6, '2026-01-25']);
 });
+test('reduce corrects the count without a finish', () => {
+  const log = () => [{ id: 'a', date: '2026-01-01', start: '' }, { id: 'b', date: '2026-01-11', start: '2026-01-01' }];
+  const x = item({ qty: 2, startDate: '2026-01-11', manualDate: '2026-02-01', rebuy: 'want', log: log() }), before = JSON.parse(JSON.stringify(x)), pace = L.usagePace(x), next = L.predict(x).next;
+  const a = L.reduce(x); eq(x, { ...before, qty: 1 }); eq([L.usagePace(x), L.predict(x).next], [pace, next]);
+  const b = L.reduce(x); eq(x, { ...before, qty: 0, startDate: '', manualDate: '' }); eq([L.usagePace(x), L.predict(x)], [pace, null]);
+  eq(L.reduce(x), null); eq(x.qty, 0);
+  L.undoReduce(x, b); eq(x, { ...before, qty: 1 }); L.undoReduce(x, a); eq(x, before);
+});
+test('reduced to nothing looks like used up', () => {
+  const o = { qty: 1, startDate: '2026-01-01', expDate: '2026-01-05', manualDate: '2026-01-09' }, x = item(o), y = item(o), lead = { low: 7, exp: 14 };
+  L.reduce(x); L.finish(y, '2026-01-03', '1'); eq({ ...x, log: 0 }, { ...y, log: 0 }); eq(x.log, []); eq(L.alerts(x, '2026-01-03', lead), L.alerts(y, '2026-01-03', lead));
+});
 test('moving a finish date', () => {
   const x = item({ qty: 2, startDate: '2026-01-10' }); const e = L.finish(x, '2026-01-20', '1');
   L.moveFinish(x, e, '2026-01-18'); eq([e.date, x.startDate, e.start], ['2026-01-18', '2026-01-18', '2026-01-10']);

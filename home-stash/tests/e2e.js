@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), http = require('http'), fs = require
 const root = path.join(__dirname, '..'), out = process.env.SHOTS || '';
 const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let down = false;
-const srv = http.createServer((q, r) => { if (down) return q.socket.destroy(); let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'text/plain' }); r.end(b); }); });
+const srv = http.createServer((q, r) => { if (down) return q.socket.destroy(); let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (/[\\/]$/.test(f)) f += 'index.html'; fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'text/plain' }); r.end(b); }); });
 const L = require('../js/logic.js');
 let fails = 0;
 (async () => {
@@ -53,6 +53,17 @@ let fails = 0;
       await h.btn('撤销上次'); await h.p.getByRole('button', { name: '用完了', exact: true }).waitFor(); assert.equal((await h.item('牛奶')).qty, 1); await h.btn('用完了'); await h.btn('要，提醒我买'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
       await h.go('remind'); await h.has('牛奶'); await h.p.getByRole('button', { name: /牛奶/ }).tap(); await h.btn('买回来了'); await h.tap('[data-step="1"]'); await h.p.fill('#r-price', '14.9'); await h.btn('放回盒子'); await h.has('现在有2份'); x = await h.item('牛奶'); assert.deepEqual([x.qty, x.price, x.rebuy, x.startDate, x.expDate], [2, 14.9, '', L.today(), '']);
       await h.btn('改这条记录的日期'); await h.p.fill('#g-date', '2099-01-01'); await h.btn('保存'); await h.has('不能晚于今天'); await h.p.fill('#g-date', L.addDays(y, -3)); await h.btn('保存'); await h.p.waitForFunction(() => !document.querySelector('dialog'));
+    }),
+    T('reduce by hand and undo', async h => {
+      const q = () => h.txt('.left dd'), less = h.p.getByRole('button', { name: '手动减少一份' }), back = h.p.getByRole('button', { name: '撤销刚才的减少' }), is = n => h.p.waitForFunction(n => document.querySelector('.left dd').textContent === n, n);
+      await h.go('item-demo-i5'); await is('2'); const before = await h.item('牛奶'); assert.equal(await back.count(), 0); await h.shot('reduce-before');
+      const at = await less.boundingBox(); assert(at.width >= 44 && at.height >= 44);
+      await less.tap(); await is('1'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 1 }); assert.equal(await h.p.locator('dialog').count(), 0); await h.has('不算用完'); await h.shot('reduce');
+      assert.deepEqual(await less.boundingBox(), at); const u = await back.boundingBox(); assert(u.width >= 44 && u.height >= 44);
+      await less.tap(); await is('0'); assert.deepEqual(await h.item('牛奶'), { ...before, qty: 0, startDate: '' }); assert(await less.isDisabled()); await h.has('已经没有库存了'); await h.has('用光了'); await h.has('还没有用完过'); await h.p.getByRole('button', { name: '买回来了' }).waitFor(); await h.shot('reduce-zero');
+      await back.tap(); await is('1'); await back.tap(); await is('2'); assert.deepEqual(await h.item('牛奶'), before); assert.equal(await back.count(), 0);
+      await less.tap(); await is('1'); await h.btn('用完了'); await h.btn('先不买'); await h.p.waitForFunction(() => !document.querySelector('dialog')); assert.equal(await q(), '0'); assert.equal(await back.count(), 0); assert.equal((await h.item('牛奶')).log.length, 1);
+      await h.go('home'); await h.btn('清空示例'); await h.p.locator('dialog button[data-v=y]').tap(); await h.has('现在都是你的地盘'); assert.equal(await h.item('牛奶'), undefined);
     }),
     T('prices: sort, mixed units, new price, history, edit, delete', async h => {
       await h.go('item-demo-i3'); await h.has('单位不一样，没法放在一起比'); assert.equal(await h.p.locator('.best').count(), 1); assert.match(await h.txt('.best'), /示例店乙/);
